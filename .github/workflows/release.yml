@@ -83,8 +83,12 @@ jobs:
       - name: Installation, recherche, téléchargement et installation de la mise à jour
         run: |
           $setup = Get-ChildItem dist\Pyramid-PDF-Installation-0.0.1.exe
-          Start-Process $setup.FullName -ArgumentList '/S' -Wait
           $exe = Join-Path $env:LOCALAPPDATA 'Programs\Pyramid PDF\Pyramid PDF.exe'
+          # l'installateur peut rendre la main avant d'avoir fini (machine GitHub chargée) : on attend, puis on réessaie une fois
+          for ($essai = 1; $essai -le 2 -and -not (Test-Path $exe); $essai++) {
+            Start-Process $setup.FullName -ArgumentList '/S' -Wait
+            for ($i = 0; $i -lt 45 -and -not (Test-Path $exe); $i++) { Start-Sleep -Seconds 2 }
+          }
           if (-not (Test-Path $exe)) { throw "Installation 0.0.1 échouée" }
           "Installée : $((Get-Item $exe).VersionInfo.ProductVersion)"
           $log = Join-Path $env:TEMP 'pyramid-maj.json'
