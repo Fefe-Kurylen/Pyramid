@@ -16,7 +16,7 @@ async def main():
       if os.path.exists(LIB+n): await r.fulfill(path=LIB+n, content_type='application/javascript')
       else: await r.abort()
     await pg.route('https://cdnjs.cloudflare.com/**',route); await pg.route('https://cdn.jsdelivr.net/**',route); await pg.route('https://fonts.googleapis.com/**',lambda r:r.abort())
-    await pg.goto('file:///home/claude/pdf-editor/index.html?debug')
+    await pg.goto('file://' + os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'web', 'index.html') + '?debug')
     E=lambda js: pg.evaluate(js)
     st=lambda: E("()=>{const P=window.__pyr,S=P.S;return {n:S.pages.length,cur:S.cur,ann:(S.annots[P.cur()?.id]||[]).map(a=>a.t),hist:S.hist.length,fut:S.fut.length,tabs:P.TABS.length,sel:S.sel&&S.sel.t,rot:P.cur()&&P.cur().rot}}")
     W=lambda ms=350: pg.wait_for_timeout(ms)

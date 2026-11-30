@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('native', {
   save: (name, data) => ipcRenderer.invoke('save', { name, data }),
+  saveMany: (files) => ipcRenderer.invoke('save-many', files),
   onOpenFile: cb => ipcRenderer.on('open-file', (e, f) => cb(f)),
   setTitleBar: o => ipcRenderer.send('titlebar', o),
   ready: () => ipcRenderer.send('ready'),

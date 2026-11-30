@@ -11,6 +11,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/forge/1.3.1/forge.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
 <style>
 :root{
   --accent:#c8703f; --accent-rgb:200,112,63; --danger:#ef4444;
@@ -599,7 +600,7 @@ html:not(.reading) #reader,html:not(.reading) #rbar{display:none!important}
   #rbar{--ib:min(calc(52px*var(--uiz)), calc((100vw - 214px)/4 - 4px));--is:calc(var(--ib)*.54);gap:8px}
   #tools [data-tool=select],#tools [data-tool=pen],#tools [data-tool=hl],#tools [data-tool=rect],#tools [data-tool=wo]{display:none!important}
   #tools{justify-content:space-around}
-  #rotL,#rotR,#addPg,#dup,#del,#zFit{display:none!important}
+  #rotL,#rotR,#addPg,#dup,#del,#splitBtn,#zFit{display:none!important}
   /* lecture : pastille de page + boutons flottants ronds + gros bouton Modifier */
   #rbar{background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0;left:14px;right:14px;gap:10px;overflow:visible;pointer-events:none;bottom:calc(14px + var(--sab))}
   #rbar>*{pointer-events:auto}
@@ -717,6 +718,7 @@ html:not(.reading) #reader,html:not(.reading) #rbar{display:none!important}
       <button class="ibtn" id="addPg" data-ic="blank" title="Ajouter une page vierge après celle-ci"></button>
       <button class="ibtn" id="dup" data-ic="copy" title="Dupliquer la page"></button>
       <button class="ibtn" id="del" data-ic="trash" title="Supprimer la page (Suppr sur les miniatures sélectionnées)"></button>
+      <button class="ibtn" id="splitBtn" data-ic="split" title="Séparer les pages en plusieurs fichiers"></button>
       <div class="sep"></div>
       <button class="ibtn" id="zOut" data-ic="zoomout" title="Zoom arrière (−)"></button>
       <button class="zl" id="zLbl" title="Choisir le niveau de zoom">100 %</button>
@@ -778,6 +780,7 @@ const ICON = {
   rotl:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
   rotr:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   mvup:'<path d="M12 19V5m0 0-6 6m6-6 6 6"/>', mvdown:'<path d="M12 5v14m0 0-6-6m6 6 6-6"/>',
+  split:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/>',
   copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   zoomin:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6M11 8v6"/>',
@@ -1422,8 +1425,9 @@ function renderThumbs(){
   });
   if (S.psel.size){
     const sb = document.createElement('div'); sb.className = 'selbar';
-    sb.innerHTML = `<span>${S.psel.size} page${S.psel.size>1?'s':''}</span><button data-a="rot" title="Pivoter la sélection">${ic('rotr')}</button><button data-a="del" title="Supprimer la sélection (Suppr)">${ic('trash')}</button><button data-a="x" title="Annuler la sélection (Échap)">${ic('x')}</button>`;
+    sb.innerHTML = `<span>${S.psel.size} page${S.psel.size>1?'s':''}</span><button data-a="split" title="Extraire la sélection dans un nouveau fichier">${ic('split')}</button><button data-a="rot" title="Pivoter la sélection">${ic('rotr')}</button><button data-a="del" title="Supprimer la sélection (Suppr)">${ic('trash')}</button><button data-a="x" title="Annuler la sélection (Échap)">${ic('x')}</button>`;
     sb.querySelector('[data-a=rot]').onclick = () => rotatePages([...S.psel], 90);
+    sb.querySelector('[data-a=split]').onclick = () => openSplit('sel');
     sb.querySelector('[data-a=del]').onclick = () => delPages([...S.psel]);
     sb.querySelector('[data-a=x]').onclick = () => { S.psel.clear(); renderThumbs(); };
     side.prepend(sb);
@@ -1441,7 +1445,7 @@ function updPageBar(){
   $('#pnum').innerHTML = `<b>${S.cur+1}</b> / ${S.pages.length}`;
   $('#prev').disabled = S.cur===0; $('#mvU').disabled = S.cur===0;
   $('#next').disabled = S.cur===S.pages.length-1; $('#mvD').disabled = S.cur===S.pages.length-1;
-  $('#del').disabled = S.pages.length<2;
+  $('#del').disabled = S.pages.length<2; $('#splitBtn').disabled = S.pages.length<2;
 }
 function goto(i){
   if (MODE === 'read'){ if (i < 0 || i >= S.pages.length) return; S.cur = i; markThumb(); updRNum(); const rp = RP[i]; if (rp) reader.scrollTo({ top: rp.el.offsetTop - 12, behavior:'smooth' }); return; }
@@ -2301,7 +2305,8 @@ function embWorks(a){
   const we = withSpacing(mctx, 0, 0, () => mctx.measureText(a.orig).width) * a.fs / 100;
   const r = a.ow / we; return r > 0.7 && r < 1.6;
 }
-const charsOk = (a, txt) => { const ok = embOk.get(a.emb); return !!ok && [...txt].every(ch => /\s/.test(ch) || ok.has(ch)); };
+/* police d'origine : caractère vérifié sur la page, ou présent dans la police intégrée quand celle-ci a été vérifiée sur assez de caractères (chiffres d'un montant…) */
+const charsOk = (a, txt) => { const ok = embOk.get(a.emb); if (!ok || !ok.size) return false; const trust = ok.size >= 6; return [...txt].every(ch => /\s/.test(ch) || ok.has(ch) || (trust && fontHas(a.emb, ch))); };
 const hex2 = n => Math.max(0,Math.min(255,Math.round(n))).toString(16).padStart(2,'0');
 const rgbHex = (r,g,b) => '#' + hex2(r) + hex2(g) + hex2(b);
 function snapColor(c){
@@ -2428,14 +2433,19 @@ async function refineFont(hi, L, lines, col){
     const gens = gen === 'monospace' ? ['monospace'] : ['sans-serif', 'serif'];
     cands = gens.flatMap(g => [...MATCH_POOL[g].map(n => ({ name:n, css:`"${n}", ${g}` })), ...(SYS_POOL[g] || []).filter(n => sys.includes(n)).map(n => ({ name:n, css:`"${n}", ${g}` }))]);
   }
+  /* les chiffres comptent aussi : une ligne riche en chiffres de la même police (montants, dates) entre dans la note */
+  const digi = l => (l.str.match(/\d/g) || []).length;
+  const sampleD = lines.filter(l => l.font === L.font && l !== sample && !l.lsp && Math.abs(l.ang) < 0.02 && digi(l) >= 3).sort((a,b) => digi(b) - digi(a))[0];
+  const scD = sampleD && (sampleD === L ? col : sampleColorsHi(hi, sampleD));
   let best = null;
   for (const c of cands){
     for (const b of [false, true]){
       const it = !!fi.italic, f = K => `${it?'italic ':''}${b?700:400} ${sample.fs*K}px ${c.css}`;
       let loaded = [];
-      try { loaded = await document.fonts.load(`${it?'italic ':''}${b?700:400} 20px "${c.name}"`, sample.str); } catch {}
+      try { loaded = await document.fonts.load(`${it?'italic ':''}${b?700:400} 20px "${c.name}"`, sample.str + (sampleD ? sampleD.str : '')); } catch {}
       if (!loaded.length && !sys.includes(c.name)) continue;
-      const sco = inkScore(hi, sample, f, bgArr, txtArr);
+      let sco = inkScore(hi, sample, f, bgArr, txtArr);
+      if (sampleD && !fi.known){ const fD = K => `${it?'italic ':''}${b?700:400} ${sampleD.fs*K}px ${c.css}`; sco = sco*0.55 + inkScore(hi, sampleD, fD, scD.bgArr, hexArr(scD.c))*0.45; }
       if (!best || sco > best.score) best = { name:c.name, stack:c.css, bold:b, score:sco };
     }
   }
@@ -2485,7 +2495,7 @@ async function buildTedit(L, p, lines, hi, quick){
   }
   a.room = isFinite(room) ? Math.max(L.w, room) : 0;
   if (rf){ a.eqStack = rf.stack; a.eqName = rf.name; a.b = rf.bold; }
-  a.fm = okSet && [...L.str].every(ch => /\s/.test(ch) || okSet.has(ch)) && embWorks(a) ? 'emb' : 'eq';
+  a.fm = okSet && charsOk(a, L.str) && embWorks(a) ? 'emb' : 'eq';
   try { await document.fonts.load(teditFont({ ...a, fm:'eq' }, 10), a.orig); } catch {}
   calcFit(a); measureTedit(a);
   return a;
@@ -2558,10 +2568,8 @@ async function startPara(L, p){
   const hi = await prepPage(p, lines);
   if (TI !== tab || cur() !== p || S.editing) return;
   const base = await buildTedit(L, p, lines, hi);
-  const chars = new Set([...P.text]);
-  const okSet = embOk.get(L.fi.emb);
   const a = { ...base, para:true, x:P.x, y:P.y, colW:P.colW, ow:P.colW, lh:P.lh, nr0:P.rows.length, align:P.align, orig:P.text, txt:P.text, room:0, hs:1, ws:0, ls:0, ox:0, oy:0 };
-  if (a.fm === 'emb' && !(okSet && [...chars].every(ch => /\s/.test(ch) || okSet.has(ch)))) a.fm = 'eq';
+  if (a.fm === 'emb' && !charsOk(a, P.text)) a.fm = 'eq';
   try { await document.fonts.load(teditFont(a,10), a.orig); } catch {}
   measureTedit(a);
   const pre = snap();
@@ -2957,6 +2965,384 @@ async function addDigitalSignature(doc, id, opts, pageIdx){
   return pdf;
 }
 
+/* ================= Vraie modification du texte à l'export =================
+   1) l'ancien texte est retiré du flux de contenu de la page (glyphe par glyphe, le reste ne bouge pas)
+   2) le nouveau texte est écrit en vrai texte PDF (police intégrée, sélectionnable, retrouvable) */
+const RT = (() => {
+  const WS = new Set([0,9,10,12,13,32]), DL = new Set([40,41,60,62,91,93,123,125,47,37]);
+  const isReg = c => !WS.has(c) && !DL.has(c);
+  /* ---- lecture du flux de contenu : opérateurs + opérandes, avec leur position en octets ---- */
+  function lex(b){
+    const ops = [], n = b.length, stack = [];
+    let st = [], s0 = -1, i = 0;
+    const push = (v, at) => { if (stack.length) stack[stack.length-1].v.push(v); else { if (s0 < 0) s0 = at; st.push(v); } };
+    while (i < n){
+      const c = b[i];
+      if (WS.has(c)){ i++; continue; }
+      if (c === 37){ while (i < n && b[i] !== 10 && b[i] !== 13) i++; continue; }
+      const at = i;
+      if (c === 40){
+        let depth = 1; i++; const out = [];
+        while (i < n){
+          const ch = b[i++];
+          if (ch === 92){
+            const e = b[i++];
+            if (e === 110) out.push(10); else if (e === 114) out.push(13); else if (e === 116) out.push(9);
+            else if (e === 98) out.push(8); else if (e === 102) out.push(12);
+            else if (e >= 48 && e <= 55){ let v = e - 48; for (let k = 0; k < 2 && b[i] >= 48 && b[i] <= 55; k++) v = v*8 + b[i++] - 48; out.push(v & 255); }
+            else if (e === 13){ if (b[i] === 10) i++; }
+            else if (e !== 10) out.push(e);
+            continue;
+          }
+          if (ch === 40) depth++;
+          else if (ch === 41 && !--depth) break;
+          out.push(ch);
+        }
+        push({ s: new Uint8Array(out) }, at); continue;
+      }
+      if (c === 60 && b[i+1] === 60){ stack.push({ v:[], at }); i += 2; continue; }
+      if (c === 62 && b[i+1] === 62){ const d = stack.pop(); i += 2; if (d) push({ d: d.v }, d.at); continue; }
+      if (c === 60){
+        i++; let hex = '';
+        while (i < n && b[i] !== 62){ if (!WS.has(b[i])) hex += String.fromCharCode(b[i]); i++; }
+        i++; if (hex.length % 2) hex += '0';
+        const out = new Uint8Array(hex.length/2);
+        for (let k = 0; k < out.length; k++) out[k] = parseInt(hex.substr(k*2, 2), 16) || 0;
+        push({ s: out }, at); continue;
+      }
+      if (c === 91){ stack.push({ v:[], at }); i++; continue; }
+      if (c === 93){ const a = stack.pop(); i++; if (a) push({ a: a.v }, a.at); continue; }
+      if (c === 47){
+        i++; let s = '';
+        while (i < n && isReg(b[i])) s += String.fromCharCode(b[i++]);
+        push({ n: s.replace(/#([0-9a-fA-F]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16))) }, at); continue;
+      }
+      if (!isReg(c)){ i++; continue; }
+      let s = '';
+      while (i < n && isReg(b[i])) s += String.fromCharCode(b[i++]);
+      if (/^[+\-]?(\d+\.?\d*|\.\d+)$/.test(s)){ push(+s, at); continue; }
+      if (s === 'true' || s === 'false' || s === 'null'){ push(s === 'true', at); continue; }
+      if (stack.length) continue;
+      if (s === 'BI'){
+        let j = i;
+        while (j < n - 2 && !(WS.has(b[j]) && b[j+1] === 73 && b[j+2] === 68 && (j+3 >= n || WS.has(b[j+3])))) j++;
+        j += 4;
+        while (j < n - 1 && !(WS.has(b[j-1]) && b[j] === 69 && b[j+1] === 73 && (j+2 >= n || WS.has(b[j+2])))) j++;
+        i = Math.min(n, j + 2);
+      }
+      ops.push({ op:s, args:st, s: s0 < 0 ? at : s0, e:i }); st = []; s0 = -1;
+    }
+    return ops;
+  }
+  const mul = (m, k) => [m[0]*k[0]+m[1]*k[2], m[0]*k[1]+m[1]*k[3], m[2]*k[0]+m[3]*k[2], m[2]*k[1]+m[3]*k[3], m[4]*k[0]+m[5]*k[2]+k[4], m[4]*k[1]+m[5]*k[3]+k[5]];
+  const app = (m, x, y) => [m[0]*x + m[2]*y + m[4], m[1]*x + m[3]*y + m[5]];
+  /* ---- largeurs des glyphes d'une police de la page (simple, Type0, Type3, 14 polices standard) ---- */
+  const STD = [[/courier.*(bold.*(oblique|italic)|(oblique|italic).*bold)/, 'Courier-BoldOblique'], [/courier.*bold/, 'Courier-Bold'], [/courier.*(oblique|italic)/, 'Courier-Oblique'], [/courier/, 'Courier'],
+    [/(times|roman).*(bold.*italic|italic.*bold)/, 'Times-BoldItalic'], [/(times|roman).*bold/, 'Times-Bold'], [/(times|roman).*italic/, 'Times-Italic'], [/times|roman/, 'Times-Roman'],
+    [/(helvetica|arial).*(bold.*(oblique|italic)|(oblique|italic).*bold)/, 'Helvetica-BoldOblique'], [/(helvetica|arial).*bold/, 'Helvetica-Bold'], [/(helvetica|arial).*(oblique|italic)/, 'Helvetica-Oblique'],
+    [/symbol/, 'Symbol'], [/dingbat/, 'ZapfDingbats'], [/./, 'Helvetica']];
+  let winNames = null;
+  function fontOf(ctx, res, name){
+    const { PDFName, PDFDict, PDFArray } = PDFLib;
+    const L = o => o && ctx.lookup(o);
+    const num = o => { o = L(o); return o && typeof o.asNumber === 'function' ? o.asNumber() : NaN; };
+    const nm = o => { o = L(o); return o instanceof PDFName ? o.decodeText() : ''; };
+    const fonts = res && L(res.get(PDFName.of('Font')));
+    const fd = fonts instanceof PDFDict ? L(fonts.get(PDFName.of(name))) : null;
+    if (!(fd instanceof PDFDict)) return null;
+    const sub = nm(fd.get(PDFName.of('Subtype')));
+    if (sub === 'Type0'){
+      const ds = L(fd.get(PDFName.of('DescendantFonts')));
+      const cf = ds instanceof PDFArray ? L(ds.get(0)) : null;
+      const dw = cf ? num(cf.get(PDFName.of('DW'))) : NaN, W = new Map();
+      const wa = cf && L(cf.get(PDFName.of('W')));
+      if (wa instanceof PDFArray){
+        const arr = wa.asArray().map(L);
+        for (let k = 0; k < arr.length;){
+          const c0 = num(arr[k]), nx = arr[k+1];
+          if (nx instanceof PDFArray){ nx.asArray().forEach((w, j) => W.set(c0 + j, num(w))); k += 2; }
+          else { const c1 = num(nx), w = num(arr[k+2]); for (let c = c0; c <= c1 && c - c0 < 65536; c++) W.set(c, w); k += 3; }
+        }
+      }
+      const def = isNaN(dw) ? 1000 : dw;
+      return { bytes:2, w: c => (W.has(c) ? W.get(c) : def) / 1000 };
+    }
+    let k = 0.001;
+    if (sub === 'Type3'){ const fm = L(fd.get(PDFName.of('FontMatrix'))); if (fm instanceof PDFArray) k = num(fm.get(0)) || 0.001; }
+    const fc = num(fd.get(PDFName.of('FirstChar'))), wa = L(fd.get(PDFName.of('Widths')));
+    if (wa instanceof PDFArray && !isNaN(fc)){
+      const ws = wa.asArray().map(num), mw = (() => { const d = L(fd.get(PDFName.of('FontDescriptor'))); return d instanceof PDFDict ? num(d.get(PDFName.of('MissingWidth'))) : NaN; })();
+      return { bytes:1, w: c => { const v = ws[c - fc]; return (v === undefined || isNaN(v) ? (isNaN(mw) ? 0 : mw) : v) * k; } };
+    }
+    // 14 polices standard sans tableau de largeurs
+    const base = nm(fd.get(PDFName.of('BaseFont'))).replace(/^[A-Z]{6}\+/, '').toLowerCase();
+    let emb; try { emb = PDFLib.StandardFontEmbedder.for(STD.find(([re]) => re.test(base))[1]); } catch { return { bytes:1, w: () => 0.5 }; }
+    const names = [];
+    const um = emb.encoding && emb.encoding.unicodeMappings;
+    if (um) for (const cp in um){ const [code, gn] = um[cp]; names[code] = gn; }
+    const enc = L(fd.get(PDFName.of('Encoding')));
+    if (enc instanceof PDFDict){
+      const df = L(enc.get(PDFName.of('Differences')));
+      if (df instanceof PDFArray){ let c = 0; for (const o of df.asArray().map(L)){ if (o instanceof PDFName) names[c++] = o.decodeText(); else c = num(o); } }
+    }
+    return { bytes:1, w: c => { try { const g = names[c]; return g ? emb.font.getWidthOfGlyph(g) / 1000 : 0.5; } catch { return 0.5; } } };
+  }
+  /* ---- retire les glyphes situés dans les zones des lignes modifiées ---- */
+  function strip(out, cp, zones){
+    const { PDFName, PDFArray, PDFRawStream, PDFDict } = PDFLib, ctx = out.context;
+    const res = cp.node.Resources();
+    let C = cp.node.get(PDFName.of('Contents')); C = C && ctx.lookup(C);
+    const parts = C instanceof PDFArray ? C.asArray().map(r => ctx.lookup(r)) : C ? [C] : [];
+    const chunks = [];
+    for (const s of parts){
+      if (s instanceof PDFRawStream) chunks.push(PDFLib.decodePDFRawStream(s).decode());
+      else if (s && typeof s.getContents === 'function') chunks.push(s.getContents());
+      else return null;
+      chunks.push(new Uint8Array([10]));
+    }
+    const len = chunks.reduce((t, c) => t + c.length, 0), b = new Uint8Array(len);
+    let o = 0; for (const c of chunks){ b.set(c, o); o += c.length; }
+    const ops = lex(b), fcache = new Map(), stats = zones.map(() => ({ vis:0, inv:0 })), edits = [];
+    let g = { ctm:[1,0,0,1,0,0], font:null, fs:0, tc:0, tw:0, th:1, tl:0, rise:0, tr:0 }; const gst = [];
+    let tm = [1,0,0,1,0,0], tlm = tm;
+    const td = (x, y) => { tlm = mul([1,0,0,1,x,y], tlm); tm = tlm; };
+    for (const op of ops){
+      const a = op.args;
+      switch (op.op){
+        case 'q': gst.push({ ...g }); break;
+        case 'Q': if (gst.length) g = gst.pop(); break;
+        case 'cm': if (a.length === 6) g.ctm = mul(a, g.ctm); break;
+        case 'BT': tm = tlm = [1,0,0,1,0,0]; break;
+        case 'Tf': if (a[0] && a[0].n !== undefined){ const fn = a[0].n; if (!fcache.has(fn)) fcache.set(fn, fontOf(ctx, res, fn)); g.font = fcache.get(fn); g.fs = +a[1] || 0; } break;
+        case 'Tc': g.tc = +a[0] || 0; break;
+        case 'Tw': g.tw = +a[0] || 0; break;
+        case 'Tz': g.th = (+a[0] || 0) / 100; break;
+        case 'TL': g.tl = +a[0] || 0; break;
+        case 'Ts': g.rise = +a[0] || 0; break;
+        case 'Tr': g.tr = +a[0] || 0; break;
+        case 'Td': td(+a[0] || 0, +a[1] || 0); break;
+        case 'TD': g.tl = -(+a[1] || 0); td(+a[0] || 0, +a[1] || 0); break;
+        case 'Tm': if (a.length === 6) tm = tlm = a.map(Number); break;
+        case 'T*': td(0, -g.tl); break;
+        case 'Tj': case "'": case '"': case 'TJ': {
+          let pre = '';
+          if (op.op === '"'){ g.tw = +a[0] || 0; g.tc = +a[1] || 0; pre = `${fmt(g.tw)} Tw ${fmt(g.tc)} Tc `; }
+          if (op.op === "'" || op.op === '"'){ td(0, -g.tl); pre += 'T* '; }
+          const arr = op.op === 'TJ' ? (a[0] && a[0].a) || [] : [a[a.length-1]];
+          const f = g.font, items = []; let any = false;
+          for (const el of arr){
+            if (typeof el === 'number'){ items.push({ n:el }); tm = mul([1,0,0,1, -el/1000*g.fs*g.th, 0], tm); continue; }
+            if (!el || !el.s) continue;
+            const by = el.s, nb = f ? f.bytes : 1;
+            for (let k = 0; k + nb <= by.length; k += nb){
+              const code = nb === 2 ? by[k]*256 + by[k+1] : by[k];
+              const w0 = f ? f.w(code) : 0.5;
+              const tx = (w0*g.fs + g.tc + (nb === 1 && code === 32 ? g.tw : 0)) * g.th;
+              const trm = mul([g.fs*g.th, 0, 0, g.fs, 0, g.rise], mul(tm, g.ctm));
+              const p0 = app(trm, 0, 0), p1 = app(trm, w0 || 0.3, 0), mx = (p0[0] + p1[0])/2, my = (p0[1] + p1[1])/2;
+              let del = false;
+              if (g.fs){ for (let z = 0; z < zones.length; z++) if (zones[z].hit(mx, my)){ del = true; if (code !== 32) stats[z][g.tr === 3 || g.tr === 7 ? 'inv' : 'vis']++; break; } }
+              if (del) any = true;
+              items.push({ bytes: by.subarray(k, k + nb), tx, del });
+              tm = mul([1,0,0,1,tx,0], tm);
+            }
+          }
+          if (any) edits.push({ s:op.s, e:op.e, txt: pre + buildTJ(items, g.fs, g.th) });
+          break;
+        }
+      }
+    }
+    if (!edits.length) return stats;
+    const enc = new TextEncoder(), pieces = [enc.encode('q\n')]; let pos = 0;
+    for (const ed of edits){ pieces.push(b.subarray(pos, ed.s), enc.encode(ed.txt)); pos = ed.e; }
+    pieces.push(b.subarray(pos), enc.encode('\nQ\n'));
+    const tot = pieces.reduce((t, c) => t + c.length, 0), nbuf = new Uint8Array(tot);
+    o = 0; for (const c of pieces){ nbuf.set(c, o); o += c.length; }
+    const ref = ctx.register(ctx.flateStream(nbuf));
+    cp.node.set(PDFName.of('Contents'), ctx.obj([ref]));
+    return stats;
+  }
+  const fmt = v => { const s = (+v).toFixed(3).replace(/\.?0+$/, ''); return s === '-0' ? '0' : s; };
+  const hexOf = u8 => '<' + Array.from(u8, x => x.toString(16).padStart(2, '0')).join('') + '>';
+  function buildTJ(items, fs, th){
+    const parts = []; let cur = [], adj = 0;
+    const flushS = () => { if (cur.length){ parts.push(hexOf(Uint8Array.from(cur))); cur = []; } };
+    for (const it of items){
+      if (it.n !== undefined){ flushS(); adj += it.n; continue; }
+      if (it.del){ flushS(); adj += -it.tx*1000/(fs*(th || 1)); continue; }
+      if (adj){ parts.push(fmt(adj)); adj = 0; }
+      for (const x of it.bytes) cur.push(x);
+    }
+    flushS(); if (adj) parts.push(fmt(adj));
+    return '[' + parts.join(' ') + '] TJ';
+  }
+  /* ---- polices pour écrire le nouveau texte ---- */
+  const fileCache = new Map();
+  async function fetchBytes(url){
+    if (fileCache.has(url)) return fileCache.get(url);
+    const xhr = () => new Promise(res => { try { const x = new XMLHttpRequest(); x.open('GET', url); x.responseType = 'arraybuffer';
+      x.onload = () => res((x.status === 200 || x.status === 0) && x.response && x.response.byteLength ? new Uint8Array(x.response) : null); x.onerror = () => res(null); x.send(); } catch { res(null); } });
+    const pr = (location.protocol === 'file:' && !/^https?:/.test(url) ? xhr() : fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(/^https?:/.test(url) ? 6000 : 4000) : undefined }).then(r => r.ok ? r.arrayBuffer() : null).then(b => b && new Uint8Array(b)).catch(() => null).then(v => v || (/^https?:/.test(url) ? null : xhr())));
+    fileCache.set(url, pr); return pr;
+  }
+  const slug = f => f.toLowerCase().replace(/ /g, '-');
+  async function bundledFiles(fam, w, it){
+    const outs = [];
+    for (const sub of ['latin', 'latin-ext']){
+      let got = null;
+      for (const [ww, ss] of [[w, it ? 'italic' : 'normal'], [400, it ? 'italic' : 'normal'], [w, 'normal'], [400, 'normal']]){
+        const file = `${slug(fam)}-${sub}-${ww}-${ss}.woff2`;
+        got = await fetchBytes('fonts/' + file) || await fetchBytes(`https://cdn.jsdelivr.net/fontsource/fonts/${slug(fam)}@latest/${sub}-${ww}-${ss}.woff2`);
+        if (got) break;
+      }
+      if (got) outs.push(got);
+    }
+    return outs;
+  }
+  const famsOf = stack => (stack || '').split(',').map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+  const GENB = { 'sans-serif':'Arimo', 'serif':'Tinos', 'monospace':'Cousine', 'cursive':'Comic Neue' };
+  const eqBundled = fam => { const low = fam.toLowerCase(); const e = EQ.find(([re]) => re.test(low)); return e && FONT_GEN[e[2]] ? e[2] : null; };
+  async function sourcesFor(a, p){
+    const emb = a.fm === 'emb', w = !emb && a.b ? 700 : 400, it = !emb && !!a.i, src = [];
+    if (emb && a.emb){
+      try { const pg = await S.docs[p.d].pdf.getPage(p.i + 1); const f = pg.commonObjs.get(a.emb); if (f && f.data && !f.isType3Font) src.push({ key:'emb:' + p.d + ':' + a.emb, bytes:[f.data] }); } catch {}
+    }
+    const stack = emb ? a.eqStack : teditStack(a), sys = sysFonts();
+    for (const fam of famsOf(stack)){
+      if (GENB[fam]){ src.push({ key:GENB[fam] + w + it, fam:GENB[fam] }); break; }
+      if (FONT_GEN[fam]){ src.push({ key:fam + w + it, fam }); break; }
+      if (sys.includes(fam) || fontHas(fam, 'a')){
+        if (window.native && window.native.sysFont){ src.push({ key:'sys:' + fam + w + it, sys:fam }); }
+        const eb = eqBundled(fam); if (eb){ src.push({ key:eb + w + it, fam:eb }); break; }
+      }
+    }
+    src.push({ key:'Arimo' + w + it, fam:'Arimo' });
+    return { src, w, it };
+  }
+  async function loadFonts(out, cache, a, p, texts){
+    const { src, w, it } = await sourcesFor(a, p);
+    const fk = window.fontkit;
+    const fits = fonts => texts.every(t => runs(fonts, t));
+    for (const s of src){
+      if (cache.has(s.key)){ const v = cache.get(s.key); if (v && fits(v)) return v; continue; }
+      let bytes = s.bytes;
+      if (!bytes && s.sys){ try { const r = await window.native.sysFont(s.sys, w >= 700, it); bytes = r ? [r] : null; } catch { bytes = null; } }
+      if (!bytes && s.fam) bytes = await bundledFiles(s.fam, w, it);
+      let fonts = null;
+      if (bytes && bytes.length && fk){
+        try { fonts = []; for (const by of bytes){ const f = await out.embedFont(by, { subset:true, features: NOFEAT }); f._pyrEmb = !!s.bytes; fonts.push(f); } }
+        catch(e){ console.warn('police', s.key, e); fonts = null; }
+      }
+      cache.set(s.key, fonts && fonts.length ? fonts : null);
+      if (fonts && fonts.length && fits(fonts)) return fonts;
+    }
+    return null;
+  }
+  /* pas de substitutions typographiques : chaque caractère garde son glyphe et reste retrouvable (copier / rechercher) */
+  const NOFEAT = { liga:false, clig:false, dlig:false, hlig:false, calt:false, rlig:false, ccmp:false, locl:false, mark:false, mkmk:false, aalt:false, salt:false, rclt:false };
+  const hasCp = (f, cp) => { try { return f.embedder.font.hasGlyphForCodePoint(cp); } catch { return false; } };
+  function runs(fonts, txt){
+    const out = [];
+    for (const ch of txt){
+      const cp = ch.codePointAt(0);
+      let f = fonts.find(x => hasCp(x, cp));
+      if (!f) f = ch === ' ' ? fonts[0] : null;
+      if (!f) return null;
+      const last = out[out.length-1];
+      if (last && last.f === f) last.t += ch; else out.push({ f, t:ch });
+    }
+    return out;
+  }
+  /* écrit une ligne : runs de polices, espacement des mots par ajustements TJ (les polices intégrées sont sur 2 octets) */
+  /* police d'origine (reconstruite par pdf.js) : son « espace » peut être un carré vide → l'espace devient un simple décalage */
+  function lineOps(cp, fontKeys, rs, fs, ws, spW, ls){
+    let s = '';
+    for (const r of rs){
+      const key = fontKeys.get(r.f);
+      const parts = r.t.split(' '), tj = [];
+      parts.forEach((t, k) => {
+        if (t) tj.push(r.f.encodeText(t).toString());
+        if (k < parts.length - 1){
+          if (r.f._pyrEmb) tj.push(fmt(-(spW + (ls || 0) + (ws || 0))*1000/fs));
+          else { tj.push(r.f.encodeText(' ').toString()); if (ws) tj.push(fmt(-ws*1000/fs)); }
+        }
+      });
+      s += `/${key} ${fmt(fs)} Tf [${tj.join(' ')}] TJ\n`;
+    }
+    return s;
+  }
+  const rgbOf = h => { const n = parseInt(String(h || '#000000').slice(1), 16); return [(n>>16&255)/255, (n>>8&255)/255, (n&255)/255].map(fmt).join(' '); };
+  async function drawTedit(out, cp, p, a, cache){
+    const rows = a.para ? (a.wrap || wrapPara(a)) : [{ t:a.txt, w:a.tw || 0, last:true }];
+    const fonts = await loadFonts(out, cache, a, p, rows.map(r => r.t));
+    if (!fonts) return false;
+    const rr = rows.map(r => runs(fonts, r.t));
+    if (rr.some(r => r === null)) return false;
+    const { PDFName } = PDFLib, ctx = out.context;
+    const fontKeys = new Map();
+    for (const f of fonts) fontKeys.set(f, cp.node.newFontDictionary('PyrT', f.ref).decodeText());
+    const o = mapPt(p, 0, 0), ex = mapPt(p, 1, 0), ey = mapPt(p, 0, 1);
+    const D2U = [ex.x - o.x, ex.y - o.y, ey.x - o.x, ey.y - o.y, o.x, o.y];
+    const co = Math.cos(a.ang), si = Math.sin(a.ang);
+    const M = mul(mul([1,0,0,-1,0,0], [co, si, -si, co, a.x, a.y]), D2U);
+    const ox = +a.ox || 0, oy = +a.oy || 0, fs = a.fs;
+    mctx.font = teditFont(a, 10); const spW = mctx.measureText(' ').width / 10;
+    let s = `q ${M.map(fmt).join(' ')} cm ${rgbOf(okc(a.c, '#000000'))} rg ${rgbOf(okc(a.c, '#000000'))} RG\n`;
+    const deco = (x0, y0, w) => {
+      const th = Math.max(0.35, fs*0.065);
+      if (a.u) s += `${fmt(x0)} ${fmt(-(y0 + fs*0.13) - th)} ${fmt(w)} ${fmt(th)} re f\n`;
+      if (a.st) s += `${fmt(x0)} ${fmt(-(y0 - fs*0.28) - th)} ${fmt(w)} ${fmt(th)} re f\n`;
+    };
+    s += 'BT\n';
+    const decos = [];
+    if (a.para){
+      rows.forEach((r, i) => {
+        const y0 = i*a.lh + oy; let x0 = ox, ws = 0, w = r.w;
+        const nsp = (r.t.match(/ /g) || []).length;
+        if (a.align === 'center') x0 += (a.colW - r.w)/2;
+        else if (a.align === 'right') x0 += a.colW - r.w;
+        else if (a.align === 'justify' && !r.last && nsp){ ws = (a.colW - r.w)/nsp; w = a.colW; }
+        s += `1 0 0 1 ${fmt(x0)} ${fmt(-y0)} Tm 100 Tz 0 Tc\n` + lineOps(cp, fontKeys, rr[i], fs, ws, spW, 0);
+        decos.push([x0, y0, w]);
+      });
+    } else {
+      const sx = (a.hs || 1)*(a.sq || 1);
+      s += `1 0 0 1 ${fmt(ox)} ${fmt(-oy)} Tm ${fmt(sx*100)} Tz ${fmt(a.ls || 0)} Tc\n` + lineOps(cp, fontKeys, rr[0], fs, a.ws || 0, spW, a.ls || 0);
+      decos.push([ox, oy, a.tw || 0]);
+    }
+    s += 'ET\n';
+    for (const d of decos) deco(...d);
+    s += 'Q\n';
+    const ref = ctx.register(ctx.flateStream(new TextEncoder().encode(s)));
+    let C = cp.node.get(PDFName.of('Contents')); C = C && ctx.lookup(C);
+    if (C instanceof PDFLib.PDFArray) C.push(ref);
+    else cp.node.set(PDFName.of('Contents'), ctx.obj(C ? [cp.node.get(PDFName.of('Contents')), ref] : [ref]));
+    return true;
+  }
+  /* zone d'origine d'une ligne modifiée, testée dans l'espace utilisateur PDF */
+  function zoneOf(p, a){
+    const { dw, dh } = dims(p), W = p.w, H = p.h, r = rotOf(p), co = Math.cos(a.ang), si = Math.sin(a.ang), fs = a.fs;
+    const toDisp = (x, y) => {
+      const X = (x - p.ox)/W, Y = (y - p.oy)/H; let u, v;
+      switch (r){ case 90: v = X; u = Y; break; case 180: u = 1 - X; v = Y; break; case 270: v = 1 - X; u = 1 - Y; break; default: u = X; v = 1 - Y; }
+      return [u*dw, v*dh];
+    };
+    const u1 = a.para ? a.colW : (a.ow || 0), v1 = a.para ? ((a.nr0 || 1) - 1)*(a.lh || 0) : 0;
+    return { hit(x, y){
+      const [X, Y] = toDisp(x, y), dx = X - a.x, dy = Y - a.y, u = dx*co + dy*si, v = -dx*si + dy*co;
+      return u > -fs*0.08 && u < u1 + fs*0.08 && v > -fs*0.5 && v < v1 + fs*0.3;
+    } };
+  }
+  function zoneOfRect(p, a){
+    const { dw, dh } = dims(p), W = p.w, H = p.h, r = rotOf(p);
+    return { hit(x, y){
+      const X0 = (x - p.ox)/W, Y0 = (y - p.oy)/H; let u, v;
+      switch (r){ case 90: v = X0; u = Y0; break; case 180: u = 1 - X0; v = Y0; break; case 270: v = 1 - X0; u = 1 - Y0; break; default: u = X0; v = 1 - Y0; }
+      const X = u*dw, Y = v*dh; return X > a.x && X < a.x + a.w && Y > a.y && Y < a.y + a.h;
+    } };
+  }
+  return { strip, drawTedit, zoneOf, zoneOfRect, lex };
+})();
 /* ================= Export ================= */
 let dl = null;
 (async () => { try { if (window.claude && window.claude.use) dl = await window.claude.use('downloads'); } catch {} })();
@@ -3029,7 +3415,8 @@ async function exportPdf(indices, filename, dsig, opts = {}){
   try{
     const { PDFDocument, PDFName, PDFDict, degrees } = PDFLib;
     const out = await PDFDocument.create();
-    const srcs = new Map(), fields = new Set();
+    if (window.fontkit) out.registerFontkit(window.fontkit);
+    const srcs = new Map(), fields = new Set(), fontCache = new Map();
     let dr = null, encWarn = false, flat = 0;
     for (const idx of indices){
       const p = S.pages[idx], list = annList(p);
@@ -3040,8 +3427,19 @@ async function exportPdf(indices, filename, dsig, opts = {}){
         srcs.set(p.d, src);
         if (src && !dr){ try { const af = src.catalog.lookupMaybe(PDFName.of('AcroForm'), PDFDict); const d = af && af.get(PDFName.of('DR')); if (d) dr = PDFLib.PDFObjectCopier.for(src.context, out.context).copy(d); } catch {} }
       }
-      if (!src || (opts.redact && list.some(a => a.t === 'tedit'))){ await flattenPage(out, p); flat++; continue; }
+      if (!src){ await flattenPage(out, p); flat++; continue; }
       const [cp] = await out.copyPages(src, [p.i]); out.addPage(cp);
+      /* vraie modification : l'ancien texte des lignes modifiées (et sous les caches « Masquer ») est retiré du fichier */
+      const teds = list.filter(a => a.t === 'tedit'), wos = list.filter(a => a.t === 'wo'), needCover = new Set(), vec = new Set();
+      if (teds.length || wos.length){
+        let stats = null;
+        try { stats = RT.strip(out, cp, [...teds.map(a => RT.zoneOf(p, a)), ...wos.map(a => RT.zoneOfRect(p, a))]); } catch(e){ console.warn('retrait du texte', e); }
+        teds.forEach((a, k) => {
+          const st = stats && stats[k], need = [...String(a.orig || '')].filter(ch => !/\s/.test(ch)).length;
+          if (!st || st.vis < Math.max(1, need*0.6)) needCover.add(a);
+        });
+        if (opts.redact && needCover.size){ out.removePage(out.getPageCount() - 1); await flattenPage(out, p); flat++; continue; }
+      }
       const r = rotOf(p); cp.setRotation(degrees(r));
       try {
         const an = cp.node.Annots();
@@ -3057,21 +3455,32 @@ async function exportPdf(indices, filename, dsig, opts = {}){
         const { dw, dh } = dims(p);
         const K = Math.min(4, 5000/Math.max(dw,dh));
         const c = document.createElement('canvas'); c.width = Math.round(dw*K); c.height = Math.round(dh*K);
-        const ctx = c.getContext('2d');
+        const ctx = c.getContext('2d'); let used = false;
         for (let j=0;j<list.length;j++){
           const a = list[j];
           await prepAnnot(a);
           let rasterCover = false;
+          if (a.t === 'tedit' && !needCover.has(a)){ vec.add(a); continue; }
           if (isCoverT(a)){
             const P = coverPoly(a).map(([X,Y]) => mapPt(p, X, Y));
             cp.drawSvgPath('M' + P.map(q => `${q.x.toFixed(3)} ${(-q.y).toFixed(3)}`).join(' L') + ' Z', { x:0, y:0, color: hexRgb(a.t==='wo' ? a.c : a.bg), borderWidth:0 });
             const bb = bbox(a); rasterCover = list.slice(0, j).some(b => !isCoverT(b) && boxHit(bb, bbox(b)));
           }
+          if (a.t === 'tedit' && !rasterCover){ vec.add(a); continue; }
+          if (a.t !== 'wo' || rasterCover) used = true;
           drawAnnot(ctx, a, K, !rasterCover);
         }
-        const png = await out.embedPng(await (await toBlob(c)).arrayBuffer());
-        const an = mapPt(p, 0, dh);
-        cp.drawImage(png, { x:an.x, y:an.y, width:dw, height:dh, rotate:degrees(r) });
+        /* nouveau texte en vrai texte PDF ; image seulement si aucune police ne convient */
+        for (const a of vec){
+          let ok = false;
+          try { ok = await RT.drawTedit(out, cp, p, a, fontCache); } catch(e){ console.warn('texte vectoriel', e); }
+          if (!ok){ drawAnnot(ctx, a, K, true); used = true; }
+        }
+        if (used){
+          const png = await out.embedPng(await (await toBlob(c)).arrayBuffer());
+          const an = mapPt(p, 0, dh);
+          cp.drawImage(png, { x:an.x, y:an.y, width:dw, height:dh, rotate:degrees(r) });
+        }
       }
     }
     if (fields.size){
@@ -3089,12 +3498,12 @@ async function exportPdf(indices, filename, dsig, opts = {}){
       bytes = await addDigitalSignature(out, dsig.id, dsig, pi);
       if (dsig.tsa && !dsig.tsaOk) toast('⚠️ Horodatage impossible (connexion ?) : PDF signé sans horodatage');
     } else bytes = await out.save();
-    busy(false);
+    if (!opts.keepBusy) busy(false);
     if (encWarn) toast('🔐 PDF protégé : ses pages ont été exportées en image HD');
     const exportedTab = TI;
     if (opts.returnBytes) return bytes;
     if (await saveFile(new Blob([bytes], { type:'application/pdf' }), filename) && exportedTab === TI && indices.length === S.pages.length){ S.dirty = false; renderTabs(); }
-  } catch(e){ console.error(e); busy(false); toast('❌ Échec de l’export'); }
+  } catch(e){ console.error(e && e.stack || e); busy(false); if (opts.returnBytes) return null; toast('❌ Échec de l’export'); }
 }
 function openExport(){
   if (S.editing) commitText();
@@ -3104,7 +3513,7 @@ function openExport(){
     <label class="opt"><input type="radio" name="rg" value="all" checked> Toutes les pages</label>
     <label class="opt"><input type="radio" name="rg" value="cur"> Page actuelle seulement (${S.cur+1})</label>
     <label class="opt"><input type="radio" name="rg" value="custom"> Pages : <input class="field" data-range placeholder="ex. 1-3, 5" style="height:32px;flex:1"></label>
-    ${S.pages.some(p => A(p).some(a => a.t==='tedit')) ? '<label class="opt" style="margin-top:14px"><input type="checkbox" data-redact checked><span>🔒 Supprimer définitivement l’ancien texte<br><small style="color:var(--muted)">Les pages au texte modifié sont exportées en image HD : l’ancien texte ne peut plus être copié ni retrouvé.</small></span></label>' : ''}
+    ${S.pages.some(p => A(p).some(a => a.t==='tedit')) ? '<label class="opt" style="margin-top:14px"><input type="checkbox" data-redact checked><span>🔒 Supprimer définitivement l’ancien texte<br><small style="color:var(--muted)">L’ancien texte est retiré du fichier et le nouveau reste du vrai texte. Si un texte ne peut pas être retiré (page scannée…), cette page est exportée en image HD.</small></span></label>' : ''}
     <label class="opt" style="margin-top:14px"><input type="checkbox" data-dsig> 🔏 Signer numériquement (certificat)</label>
     <div data-dsigbox hidden>
       <div data-idcard></div>
@@ -3143,6 +3552,82 @@ function openExport(){
       close(); exportPdf(idx, name, dsig, { redact: !!(rd && rd.checked) });
     };
   });
+}
+
+/* ================= Séparer les pages ================= */
+function splitParts(mode, n, every, ranges, sel){
+  if (mode === 'each') return S.pages.map((_, i) => [i]);
+  if (mode === 'every'){ const k = Math.max(1, parseInt(every) || 1), out = []; for (let i = 0; i < n; i += k) out.push(S.pages.slice(i, i + k).map((_, j) => i + j)); return out; }
+  if (mode === 'sel') return sel.length ? [sel] : null;
+  const groups = String(ranges || '').split(/[;,]+/).map(s => s.trim()).filter(Boolean);
+  if (!groups.length) return null;
+  const out = [];
+  for (const g of groups){ const r = parseRange(g, n); if (!r) return null; out.push(r); }
+  return out;
+}
+const partLabel = ix => ix.length === 1 ? `page ${ix[0]+1}` : (ix.every((v, k) => !k || v === ix[k-1] + 1) ? `pages ${ix[0]+1}-${ix[ix.length-1]+1}` : `pages ${ix.map(i => i+1).join(',')}`);
+function openSplit(preset){
+  if (S.editing) commitText();
+  const n = S.pages.length;
+  if (!n) return;
+  if (n < 2 && preset !== 'sel') return toast('Ce document n’a qu’une page');
+  const sel = S.pages.map((p, i) => S.psel.has(p.id) ? i : -1).filter(i => i >= 0);
+  const hasTe = S.pages.some(p => A(p).some(a => a.t === 'tedit'));
+  modal(`<h2>✂️ Séparer les pages</h2><div class="sub">${n} pages · chaque partie devient un PDF (annotations et textes modifiés inclus)</div>
+    <label class="opt"><input type="radio" name="sp" value="each" ${preset === 'sel' && sel.length ? '' : 'checked'}> Une page par fichier <small style="color:var(--muted)">(${n} fichiers)</small></label>
+    <label class="opt"><input type="radio" name="sp" value="every"> Toutes les <input class="field" data-every type="number" min="1" max="${n}" value="2" style="height:32px;width:70px;margin:0 6px"> pages</label>
+    <label class="opt"><input type="radio" name="sp" value="ranges"> Par parties : <input class="field" data-ranges placeholder="ex. 1-3, 4-6, 7" style="height:32px;flex:1"></label>
+    ${sel.length ? `<label class="opt"><input type="radio" name="sp" value="sel" ${preset === 'sel' ? 'checked' : ''}> Les ${sel.length} page${sel.length > 1 ? 's' : ''} sélectionnée${sel.length > 1 ? 's' : ''} dans un seul fichier</label>` : ''}
+    <div data-prev class="sub" style="margin-top:10px"></div>
+    <div style="margin-top:12px;font-weight:600">Que faire des fichiers ?</div>
+    <label class="opt"><input type="radio" name="dst" value="save" checked> 💾 Enregistrer les fichiers${window.native && window.native.saveMany && !/^(ios|android)$/.test(window.native.platform || '') ? ' <small style="color:var(--muted)">(dans un dossier au choix)</small>' : ''}</label>
+    <label class="opt"><input type="radio" name="dst" value="tabs"> 🗂️ Ouvrir chaque partie dans un nouvel onglet</label>
+    <div class="row"><button class="btn ghost" data-x>Annuler</button><button class="btn primary" data-ok data-ic="split">Séparer</button></div>`,
+  (card, close) => {
+    const q = s => card.querySelector(s), prev = q('[data-prev]');
+    const get = () => splitParts(q('input[name=sp]:checked').value, n, q('[data-every]').value, q('[data-ranges]').value, sel);
+    const upd = () => { const p = get(); prev.textContent = p ? `→ ${p.length} fichier${p.length > 1 ? 's' : ''} : ${p.slice(0, 4).map(partLabel).join(' · ')}${p.length > 4 ? ' …' : ''}` : '⚠️ Écris les parties, par exemple 1-3, 4-6, 7'; };
+    q('[data-every]').onfocus = () => { q('input[value=every]').checked = true; upd(); };
+    q('[data-ranges]').onfocus = () => { q('input[value=ranges]').checked = true; upd(); };
+    card.querySelectorAll('input').forEach(i => i.addEventListener('input', upd));
+    card.querySelectorAll('input[name=sp]').forEach(i => i.addEventListener('change', upd));
+    upd();
+    q('[data-x]').onclick = () => close();
+    q('[data-ok]').onclick = async () => {
+      const parts = get(); if (!parts) return toast('⚠️ Parties invalides');
+      const dst = q('input[name=dst]:checked').value;
+      close(); await doSplit(parts, dst, hasTe);
+    };
+  });
+}
+async function doSplit(parts, dst, redact){
+  const base = (S.name || 'document').replace(/[\\/:*?"<>|]/g, '_');
+  const files = [];
+  try {
+    for (let k = 0; k < parts.length; k++){
+      busy(true, `Séparation… ${k+1} / ${parts.length}`);
+      const bytes = await exportPdf(parts[k], 'x.pdf', null, { returnBytes:true, redact, keepBusy:true });
+      if (!bytes) throw new Error('export');
+      files.push({ name: `${base} - ${partLabel(parts[k])}.pdf`, data: bytes });
+    }
+  } catch(e){ console.error(e); busy(false); return toast('❌ Séparation impossible'); }
+  busy(false);
+  if (dst === 'tabs'){
+    await openFiles(files.map(f => new File([f.data], f.name, { type:'application/pdf' })));
+    return toast(`✂️ ${files.length} parties ouvertes dans de nouveaux onglets`);
+  }
+  if (window.native && window.native.saveMany){
+    try { const r = await window.native.saveMany(files.map(f => ({ name:f.name, data:new Uint8Array(f.data) }))); if (r) toast(`✅ ${files.length} fichiers enregistrés`); else toast('Enregistrement annulé'); }
+    catch(e){ console.error(e); toast('❌ Impossible d’enregistrer les fichiers'); }
+    return;
+  }
+  if (window.native && window.native.save){ for (const f of files){ if (!await saveFile(new Blob([f.data], { type:'application/pdf' }), f.name)) break; } return; }
+  for (const f of files){
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([f.data], { type:'application/pdf' })); a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+    await new Promise(r => setTimeout(r, 350));
+  }
+  toast(`✅ ${files.length} fichiers téléchargés`);
 }
 
 /* ================= Personnalisation ================= */
@@ -3861,6 +4346,7 @@ $('#rMore').onclick = () => showMenu($('#rMore'), [
     { use:'print', icon:'print', label:'Imprimer', action:() => $('#rPrint').click() },
     { use:'sign', icon:'sign', label:'Signer', sub:'Poser ta signature sur la page', action:() => $('#rSign').click() },
   ].filter(it => !$(RSLOT[it.use][0]).classList.contains('m-vis'))),
+  { icon:'split', label:'Séparer les pages', sub:'En plusieurs fichiers PDF', action:() => openSplit() },
   '-',
   { icon:'fit', label:'Largeur de l’écran', action:() => applyReaderScale('fit') },
   { icon:'zoomin', label:'Zoom 150 %', action:() => applyReaderScale(2) },
@@ -3878,6 +4364,7 @@ $('#pMore').onclick = () => showMenu($('#pMore'), byUse([
   { use:'p_blank', icon:'blank', label:'Ajouter une page vierge', action:() => { useHit('p_blank'); addBlank(); } },
   { use:'p_dup', icon:'copy', label:'Dupliquer la page', action:() => { useHit('p_dup'); dupPage(); } },
   { use:'p_del', icon:'trash', label:'Supprimer la page', action:() => { useHit('p_del'); delPage(); } },
+  { use:'p_split', icon:'split', label:'Séparer les pages', sub:'En plusieurs fichiers PDF', action:() => { useHit('p_split'); openSplit(); } },
   { use:'p_fit', icon:'fit', label:'Ajuster à l’écran', action:() => { useHit('p_fit'); setZoom('fit'); } },
 ]));
 const toggleThumbs = () => {
@@ -3948,7 +4435,7 @@ $('#prev').onclick = () => goto(S.cur-1); $('#next').onclick = () => goto(S.cur+
 $('#rotL').onclick = () => rotate(-90); $('#rotR').onclick = () => rotate(90);
 $('#mvU').onclick = () => movePage(S.cur, S.cur-1);
 $('#mvD').onclick = () => movePage(S.cur, S.cur+2);
-$('#dup').onclick = dupPage; $('#del').onclick = delPage;
+$('#dup').onclick = dupPage; $('#del').onclick = delPage; $('#splitBtn').onclick = () => openSplit();
 $('#zIn').onclick = () => setZoom(1.25); $('#zOut').onclick = () => setZoom(0.8); $('#zFit').onclick = () => setZoom('fit');
 
 // Drag & drop files
@@ -4017,7 +4504,7 @@ window.addEventListener('beforeunload', e => { saveTab(); if (TABS.some(t => t.d
 
 applySettings(false);
 renderTabs();
-if (/[?&]debug\b/.test(location.search)) window.__pyr = { S, getLines, cur, TABS, switchTab, embWorks, goto, embOk, startPara, openFind, zoomTo, bbox, refineFont, hiRes, sampleColorsHi };
+if (/[?&]debug\b/.test(location.search)) window.__pyr = { S, getLines, cur, TABS, switchTab, embWorks, goto, embOk, startPara, openFind, zoomTo, bbox, refineFont, hiRes, sampleColorsHi, exportPdf, RT, buildTedit, commitText };
 /* ================= Abonnement téléphone (iPhone / iPad : App Store · Android : Google Play) =================
    Essai gratuit de 14 jours puis 0,99 €/mois. iPhone : StoreKit 2 (PyramidNative.swift) ; Android : Google Play Billing
    (PyramidNativePlugin.java). Sans abonnement actif, l'écran d'abonnement couvre l'appli. L'ordinateur reste gratuit. */

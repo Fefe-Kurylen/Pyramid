@@ -18,6 +18,14 @@
       catch (e) { if (/cancel|annul/i.test(String((e && e.message) || e))) return null; throw e; }
       return name;
     },
+    // Séparer les pages : tous les PDF d'un coup dans la feuille de partage (« Enregistrer dans Fichiers »…)
+    saveMany: async function (files) {
+      var uris = [];
+      for (var i = 0; i < files.length; i++){ var r = await P.Filesystem.writeFile({ path: safeName(files[i].name), data: b64(files[i].data), directory: 'CACHE' }); uris.push(r.uri); }
+      try { await P.Share.share({ title: files.length + ' PDF', files: uris, dialogTitle: 'Enregistrer ou partager les PDF' }); }
+      catch (e) { if (/cancel|annul/i.test(String((e && e.message) || e))) return null; throw e; }
+      return uris.length;
+    },
     printPdf: function (data, name) { return P.PyramidNative.printPdf({ data: b64(data), name: safeName(name) }); },
     tsa: async function (url, body) { var r = await P.PyramidNative.tsa({ url: url, body: b64(body) }); return unb64(r.data); },
     // Scanner de documents du système (iPhone : Apple ; Android : Google) → tableau de JPEG (Uint8Array)

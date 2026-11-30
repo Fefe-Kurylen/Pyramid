@@ -70,6 +70,21 @@ ipcMain.handle('save', async (e, { name, data }) => {
   lastDir = path.dirname(r.filePath);
   return r.filePath;
 });
+// Séparer les pages : plusieurs PDF enregistrés d'un coup dans un dossier choisi (sans écraser un fichier existant)
+ipcMain.handle('save-many', async (e, files) => {
+  if (!fromApp(e) || !Array.isArray(files) || !files.length) return null;
+  const r = await dialog.showOpenDialog(win, { title: 'Enregistrer les pages séparées dans…', defaultPath: lastDir || app.getPath('documents'), properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Enregistrer ici' });
+  if (r.canceled || !r.filePaths || !r.filePaths[0]) return null;
+  const dir = r.filePaths[0];
+  for (const f of files.slice(0, 2000)){
+    const base = String(f.name || 'document.pdf').replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '') || 'document.pdf';
+    let out = path.join(dir, base), k = 2;
+    while (fs.existsSync(out)) out = path.join(dir, base.replace(/(\.pdf)?$/i, ` (${k++})$1`));
+    await fs.promises.writeFile(out, Buffer.from(f.data));
+  }
+  lastDir = dir;
+  return dir;
+});
 ipcMain.on('titlebar', (e, o) => {
   if (!win || !fromApp(e) || !o) return;
   try {
