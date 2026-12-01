@@ -1,7 +1,7 @@
 {
   "name": "qafila-desktop",
   "productName": "Qafila",
-  "version": "0.9.3",
+  "version": "1.0.0",
   "description": "Qafila pour PC : navigateur minimaliste et respectueux de la vie privée (Electron).",
   "license": "MIT",
   "private": true,
@@ -68,6 +68,10 @@
       {
         "from": "../shared/qafila-forms.js",
         "to": "shared/qafila-forms.js"
+      },
+      {
+        "from": "../shared/consent-unlock.js",
+        "to": "shared/consent-unlock.js"
       },
       {
         "from": "../shared/support.json",

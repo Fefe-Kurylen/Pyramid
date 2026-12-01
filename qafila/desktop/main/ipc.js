@@ -139,7 +139,7 @@ function register(a) {
   handle('bookmarks:removeFolder', (p) => done(store.removeFolder(str(p.id, 64))));
   handle('bookmarks:move', (p) => done(store.moveItem(kind(p.kind), str(p.id, 64), str(p.target, 64) || null)));
   handle('bookmarks:reorder', (p) => done(store.reorderItem(kind(p.kind), str(p.id, 64), Number(p.delta) < 0 ? -1 : 1)));
-  handle('bookmarks:placeBefore', (p) => done(store.placeBefore(kind(p.kind), str(p.id, 64), str(p.before, 64))));
+  handle('bookmarks:placeBefore', (p) => done(store.placeBefore(kind(p.kind), str(p.id, 64), str(p.before, 64), p.after === true)));
   handle('history:list', (p) => {
     const q = str(p.query, 256).toLowerCase();
     const limit = Math.min(2000, Math.max(1, Number(p.limit) || 500));
@@ -153,6 +153,17 @@ function register(a) {
   handle('settings:set', (p) => { const key = str(p.key, 64); if (PROTECTED_KEYS.has(key)) return null; const ok = store.setSetting(key, p.value); if (ok) a.onSettingChanged(key); return ok ? store.settings[key] : null; });
   handle('settings:reset', (p) => { const key = str(p.key, 64); const d = settingsSchema.defaults(); if (!Object.hasOwn(d, key) || PROTECTED_KEYS.has(key)) return null; store.setSetting(key, d[key]); a.onSettingChanged(key); return store.settings[key]; });
   handle('settings:schema', () => settingsSchema.describe());
+  handle('settings:applyLook', (p) => {
+    const id = str(p.id, 16);
+    const look = settingsSchema.LOOKS[id];
+    if (!look) return null;
+    for (const [k, v] of Object.entries(look)) {
+      if (k === 'toolbarStyle') { store.setSetting('toolbar', { ...(store.settings.toolbar || settingsSchema.defaultToolbar()), style: v, position: 'top' }); a.onSettingChanged('toolbar'); continue; }
+      if (store.setSetting(k, v)) a.onSettingChanged(k);
+    }
+    store.setSetting('look', id); a.onSettingChanged('look');
+    return id;
+  });
   handle('settings:applyPreset', (p) => {
     const cfg = settingsSchema.presetConfig(str(p.id, 32));
     const prev = store.settings.toolbar || {};
@@ -183,6 +194,7 @@ function register(a) {
   handle('config', () => ({
     actions: contract.toolbarActions(),
     settingsKeys: settingsSchema.describe(),
+    looks: settingsSchema.LOOKS,
     strings: a.t().all(),
     lang: a.t().lang,
     rtl: a.t().rtl,
