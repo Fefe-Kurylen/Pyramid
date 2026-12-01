@@ -3097,7 +3097,8 @@ const RT = (() => {
     const len = chunks.reduce((t, c) => t + c.length, 0), b = new Uint8Array(len);
     let o = 0; for (const c of chunks){ b.set(c, o); o += c.length; }
     const ops = lex(b), fcache = new Map(), stats = zones.map(() => ({ vis:0, inv:0 })), edits = [];
-    let g = { ctm:[1,0,0,1,0,0], font:null, fs:0, tc:0, tw:0, th:1, tl:0, rise:0, tr:0 }; const gst = [];
+    let g = { ctm:[1,0,0,1,0,0], font:null, fs:0, tc:0, tw:0, th:1, tl:0, rise:0, tr:0, fcs:'', fill:'0 g' }; const gst = [];
+    const raw = op => { let t = ''; for (let k = op.s; k < op.e; k++) t += String.fromCharCode(b[k]); return t.replace(/\s+/g, ' ').trim(); };
     let tm = [1,0,0,1,0,0], tlm = tm;
     const td = (x, y) => { tlm = mul([1,0,0,1,x,y], tlm); tm = tlm; };
     for (const op of ops){
@@ -3114,6 +3115,9 @@ const RT = (() => {
         case 'TL': g.tl = +a[0] || 0; break;
         case 'Ts': g.rise = +a[0] || 0; break;
         case 'Tr': g.tr = +a[0] || 0; break;
+        case 'cs': g.fcs = raw(op); g.fill = ''; break;
+        case 'g': case 'rg': case 'k': g.fcs = ''; g.fill = raw(op); break;
+        case 'sc': case 'scn': g.fill = raw(op); break;
         case 'Td': td(+a[0] || 0, +a[1] || 0); break;
         case 'TD': g.tl = -(+a[1] || 0); td(+a[0] || 0, +a[1] || 0); break;
         case 'Tm': if (a.length === 6) tm = tlm = a.map(Number); break;
@@ -3135,7 +3139,7 @@ const RT = (() => {
               const trm = mul([g.fs*g.th, 0, 0, g.fs, 0, g.rise], mul(tm, g.ctm));
               const p0 = app(trm, 0, 0), p1 = app(trm, w0 || 0.3, 0), mx = (p0[0] + p1[0])/2, my = (p0[1] + p1[1])/2;
               let del = false;
-              if (g.fs){ for (let z = 0; z < zones.length; z++) if (zones[z].hit(mx, my)){ del = true; if (code !== 32) stats[z][g.tr === 3 || g.tr === 7 ? 'inv' : 'vis']++; break; } }
+              if (g.fs){ for (let z = 0; z < zones.length; z++) if (zones[z].hit(mx, my)){ del = true; if (code !== 32){ const vis = !(g.tr === 3 || g.tr === 7); stats[z][vis ? 'vis' : 'inv']++; if (vis && !stats[z].fill && g.tr !== 1 && g.tr !== 5) stats[z].fill = (g.fcs ? g.fcs + ' ' : '') + g.fill; } break; } }
               if (del) any = true;
               items.push({ bytes: by.subarray(k, k + nb), tx, del });
               tm = mul([1,0,0,1,tx,0], tm);
@@ -3266,6 +3270,7 @@ const RT = (() => {
     return s;
   }
   const rgbOf = h => { const n = parseInt(String(h || '#000000').slice(1), 16); return [(n>>16&255)/255, (n>>8&255)/255, (n&255)/255].map(fmt).join(' '); };
+  const FILL = new WeakMap();   /* couleur d'origine (opérateurs PDF) des lignes modifiées, relevée par strip */
   async function drawTedit(out, cp, p, a, cache){
     const rows = a.para ? (a.wrap || wrapPara(a)) : [{ t:a.txt, w:a.tw || 0, last:true }];
     const fonts = await loadFonts(out, cache, a, p, rows.map(r => r.t));
@@ -3281,7 +3286,9 @@ const RT = (() => {
     const M = mul(mul([1,0,0,-1,0,0], [co, si, -si, co, a.x, a.y]), D2U);
     const ox = +a.ox || 0, oy = +a.oy || 0, fs = a.fs;
     mctx.font = teditFont(a, 10); const spW = mctx.measureText(' ').width / 10;
-    let s = `q ${M.map(fmt).join(' ')} cm ${rgbOf(okc(a.c, '#000000'))} rg ${rgbOf(okc(a.c, '#000000'))} RG\n`;
+    const f0 = FILL.get(a), fillOp = a.c === a.c0 && f0 && !/Pattern/i.test(f0) ? f0 : `${rgbOf(okc(a.c, '#000000'))} rg`;
+    const strokeOp = /\b(k|g|rg)$/.test(fillOp) ? fillOp.replace(/ (k|g|rg)$/, m => m.toUpperCase()) : `${rgbOf(okc(a.c, '#000000'))} RG`;
+    let s = `q ${M.map(fmt).join(' ')} cm ${fillOp} ${strokeOp}\n`;
     const deco = (x0, y0, w) => {
       const th = Math.max(0.35, fs*0.065);
       if (a.u) s += `${fmt(x0)} ${fmt(-(y0 + fs*0.13) - th)} ${fmt(w)} ${fmt(th)} re f\n`;
@@ -3335,7 +3342,7 @@ const RT = (() => {
       const X = u*dw, Y = v*dh; return X > a.x && X < a.x + a.w && Y > a.y && Y < a.y + a.h;
     } };
   }
-  return { strip, drawTedit, zoneOf, zoneOfRect, lex };
+  return { strip, drawTedit, zoneOf, zoneOfRect, lex, fill:FILL };
 })();
 /* ================= Export ================= */
 let dl = null;
@@ -3431,6 +3438,7 @@ async function exportPdf(indices, filename, dsig, opts = {}){
         teds.forEach((a, k) => {
           const st = stats && stats[k], need = [...String(a.orig || '')].filter(ch => !/\s/.test(ch)).length;
           if (!st || st.vis < Math.max(1, need*0.6)) needCover.add(a);
+          if (st && st.fill) RT.fill.set(a, st.fill);
         });
         if (opts.redact && needCover.size){ out.removePage(out.getPageCount() - 1); await flattenPage(out, p); flat++; continue; }
       }

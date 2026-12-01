@@ -26,7 +26,7 @@ async def main():
   res = True
   try:
     async with async_playwright() as p:
-      b = await p.chromium.launch()
+      b = await getattr(p, os.environ.get('ENGINE', 'chromium')).launch()
       for doc in [d for d in dict.fromkeys(c[0] for c in CASES) if not os.environ.get('DOC') or d == os.environ['DOC']]:
         pg = await b.new_page(viewport={'width':1400, 'height':1000})
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type in ('error','warning') and errs.append(m.text[:300] + ' @ ' + str(m.location)))
@@ -48,7 +48,8 @@ async def main():
         if b64 == 'TIMEOUT': res &= ok(f'{doc} : export terminé', False, errs); await pg.close(); continue
         outp = os.path.join(OUT, 'out-' + doc); open(outp, 'wb').write(base64.b64decode(b64))
         txt = subprocess.run(['pdftotext', '-raw', outp, '-'], capture_output=True, text=True).stdout
-        fonts = subprocess.run(['pdffonts', outp], capture_output=True, text=True).stdout
+        fr = subprocess.run(['pdffonts', outp], capture_output=True, text=True); fonts = fr.stdout
+        res &= ok(f'{doc} : polices intégrées valides (pdffonts sans erreur)', 'invalid' not in fr.stderr.lower() and 'error' not in fr.stderr.lower(), fr.stderr)
         img = subprocess.run(['pdfimages', '-list', outp], capture_output=True, text=True).stdout.count('\n') - 2
         norm = lambda s: ''.join(s.split())
         for d, start, new, old in [c for c in CASES if c[0] == doc]:
