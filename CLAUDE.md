@@ -56,7 +56,7 @@ cd android && ./gradlew assembleRelease bundleRelease   # APK (installation dire
 # iPhone : ouvrir ios/App/App.xcodeproj dans Xcode sur un Mac (ou service en ligne type Codemagic), signer avec le compte Apple Developer
 ```
 
-Installation actuelle sur le PC : `C:\Users\felix\AppData\Local\Programs\Pyramid`
+Installation actuelle sur le PC : Microsoft Store (`Kurylen.PyramidPDF`, menu Démarrer) **+ copie manuelle 1.4.19 (01/12/2026)** dans `C:\Users\felix\AppData\Local\Programs\Pyramid` (`Pyramid PDF.exe`, sans raccourci ni désinstalleur : `dist/win-unpacked` construit sous Linux, l'installateur NSIS demande wine)
 (mise à jour rapide : remplacer `resources\app.asar` par `dist\win-unpacked\resources\app.asar`, Pyramid fermé).
 
 ## 🔄 Mises à jour
