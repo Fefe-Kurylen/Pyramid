@@ -11,8 +11,8 @@
 | Catégorie secondaire | Économie et entreprise |
 | Prix de l'appli | Gratuite (abonnement intégré) |
 | Âge | 4+ (aucun contenu sensible) |
-| URL d'assistance | https://github.com/Fefe-Kurylen/Pyramid |
-| URL de confidentialité | https://github.com/Fefe-Kurylen/Pyramid/blob/main/PRIVACY.md |
+| URL d'assistance | https://fefe-kurylen.github.io/ |
+| URL de confidentialité | https://fefe-kurylen.github.io/Pyramid/confidentialite.html |
 | Copyright | © 2026 Félix Bois |
 | Confidentialité (étiquette) | **Aucune donnée collectée** |
 | Chiffrement | Non (HTTPS uniquement, `ITSAppUsesNonExemptEncryption` = NON) |
@@ -59,7 +59,7 @@ Aucun compte, aucun envoi de vos fichiers sur un serveur.
 ABONNEMENT
 14 jours d'essai gratuit, puis 0,99 € par mois. Le paiement est débité sur votre compte Apple à la fin de l'essai. L'abonnement se renouvelle automatiquement sauf résiliation au moins 24 h avant la fin de la période en cours, dans Réglages → votre nom → Abonnements.
 Conditions d'utilisation : https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
-Confidentialité : https://github.com/Fefe-Kurylen/Pyramid/blob/main/PRIVACY.md
+Confidentialité : https://fefe-kurylen.github.io/Pyramid/confidentialite.html
 
 ## 🔎 Mots-clés (100 car.)
 pdf,modifier,éditer,signer,signature,annoter,formulaire,remplir,document,scanner,imprimer,texte

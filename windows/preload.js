@@ -10,7 +10,6 @@ contextBridge.exposeInMainWorld('native', {
   printers: () => ipcRenderer.invoke('printers'),
   tsa: (url, body) => ipcRenderer.invoke('tsa', url, body),
   version: () => ipcRenderer.invoke('app-version'),
-  onUpdate: cb => ipcRenderer.on('update', (e, o) => cb(o)),
   ocr: bytes => ipcRenderer.invoke('ocr', bytes),
   scanStart: () => ipcRenderer.invoke('scan-start'),
   scanStop: () => ipcRenderer.invoke('scan-stop'),
@@ -22,8 +21,5 @@ contextBridge.exposeInMainWorld('native', {
   scannerScan: (id, opts) => ipcRenderer.invoke('scanner-scan', id, opts),
   scannerCancel: () => ipcRenderer.invoke('scanner-cancel'),
   onScanner: cb => ipcRenderer.on('scanner-event', (e, o) => cb(o)),
-  updateState: () => ipcRenderer.invoke('update-state'),
-  checkUpdate: () => ipcRenderer.invoke('update-check'),
-  installUpdate: () => ipcRenderer.invoke('update-install'),
   platform: process.platform
 });

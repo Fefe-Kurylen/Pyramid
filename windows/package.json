@@ -1,6 +1,6 @@
 {
   "name": "pyramid",
-  "version": "1.4.17",
+  "version": "1.4.18",
   "description": "Pyramid PDF — éditeur PDF",
   "main": "main.js",
   "scripts": {
@@ -144,14 +144,6 @@
     "portable": {
       "artifactName": "Pyramid-PDF-Portable-${version}.exe"
     },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "Fefe-Kurylen",
-        "repo": "Pyramid",
-        "releaseType": "release"
-      }
-    ],
     "mac": {
       "target": [
         {
@@ -212,7 +204,6 @@
   },
   "dependencies": {
     "bonjour-service": "^1.4.4",
-    "electron-updater": "^6.8.11",
     "qrcode": "^1.5.4",
     "tesseract.js": "^7.0.0"
   }

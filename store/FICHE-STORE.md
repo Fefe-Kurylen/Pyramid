@@ -62,8 +62,8 @@ Première version sur le Microsoft Store : modification du texte d'origine, sign
 |---|---|
 | Catégorie | Productivité |
 | Prix | Gratuit |
-| Politique de confidentialité | https://github.com/Fefe-Kurylen/Pyramid/blob/main/PRIVACY.md |
-| Site web | https://github.com/Fefe-Kurylen/Pyramid |
+| Politique de confidentialité | https://fefe-kurylen.github.io/Pyramid/confidentialite.html |
+| Site web | https://fefe-kurylen.github.io/ |
 | Copyright | © 2026 Pyramid PDF |
 | Captures d'écran | dossier `captures` (1920 × 1080) |
 | Logos du Store | dossier `logos` : icône de vignette 1:1 (300×300), logo carré 1:1 (1080 et 2160), affiche 9:16 (720×1080 et 1440×2160) |

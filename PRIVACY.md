@@ -23,4 +23,4 @@ Tes préférences (thème, couleur, disposition…) sont enregistrées localemen
 transmises.
 
 ## Contact
-Pour toute question : https://github.com/Fefe-Kurylen/Pyramid
+Pour toute question : kurylen.apps@yahoo.com

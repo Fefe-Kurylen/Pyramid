@@ -25,8 +25,7 @@
 
 ## ⬇️ Télécharger
 - 🏪 **Microsoft Store** (mises à jour automatiques) : [Pyramid PDF](https://apps.microsoft.com/detail/9NZLS3JH5PJ8)
-- 💾 **Installateur Windows** : [dernière version](https://github.com/Fefe-Kurylen/Pyramid/releases/latest)
 - 📱 iPhone et Android : bientôt, avec 14 jours d'essai gratuit puis abonnement mensuel
 
 ## 💬 Aide
-Une question, un souci ? [Ouvre un ticket](https://github.com/Fefe-Kurylen/Pyramid/issues). Politique de confidentialité : [PRIVACY.md](PRIVACY.md).
+Une question, un souci ? Écris à [kurylen.apps@yahoo.com](mailto:kurylen.apps@yahoo.com?subject=Pyramid%20PDF). Politique de confidentialité : [confidentialité](https://fefe-kurylen.github.io/Pyramid/confidentialite.html).
