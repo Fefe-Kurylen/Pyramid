@@ -1750,7 +1750,7 @@ function ovDown(e){
     if (hit){
       const dbl = hit === S.sel && now - lastTap < 400; lastTap = now;
       if (S.sel !== hit){ S.sel = hit; syncProps(); }
-      const edit = () => hit.t === 'text' ? editText(hit) : hit.t === 'tedit' ? editTedit(hit) : null;
+      const edit = () => hit.t === 'text' ? editText(hit) : hit.t === 'tedit' ? editTedit(hit, false, pt) : null;
       if (dbl){ lastTap = 0; edit(); return; }
       const clickEdits = (t === 'text' && hit.t === 'text') || (t === 'edit' && hit.t === 'tedit');
       drag = { mode:'pend', a:hit, start:pt, pre:snap(), onClick: clickEdits ? edit : null };
@@ -1807,7 +1807,7 @@ ov.addEventListener('pointermove', e => {
     if (S.tool === 'edit' && S.lines && e.pointerType === 'mouse' && !S.editing){
       const L = lineAt(toPt(e));
       if (L !== S.hover){ S.hover = L; drawOverlay(); }
-      if (L && !teditCovering(cur(), L)) tipAt(`${esc(L.fi.raw)} · ${Math.round(L.fs*10)/10} pt<kbd>clic = ligne · double-clic = paragraphe</kbd>`, e.clientX, e.clientY);
+      if (L && !teditCovering(cur(), L)) tipAt(`${esc(L.fi.raw)} · ${Math.round(L.fs*10)/10} pt<kbd>clic = modifier la ligne</kbd>`, e.clientX, e.clientY);
       else if (!tipFor) tipEl.classList.remove('show');
     }
     return;
@@ -1854,7 +1854,7 @@ const endDrag = () => {
   const p = cur();
   if (d.mode === 'tpend'){ ovDown(d.e); if (drag) endDrag(); return; }
   if (d.mode === 'pend'){ if (d.onClick) d.onClick(); return; }
-  if (d.mode === 'pendLine'){ startTedit(d.L); return; }
+  if (d.mode === 'pendLine'){ startTedit(d.L, d.start); return; }
   if (d.mode === 'lwait'){ d.ended = true; return; }
   if (d.mode === 'oimg'){ d.ended = true; drag = d; return; }
   if (d.mode==='box'){ if (d.a.w*S.scale<4 || d.a.h*S.scale<4){ A(p).splice(A(p).indexOf(d.a),1); } else pushHist(d.pre); }
@@ -1975,7 +1975,7 @@ ta.addEventListener('keydown', e => {
 });
 ta.addEventListener('blur', () => setTimeout(() => { if (Date.now()-editStart < 400){ if (S.editing) ta.focus({preventScroll:true}); return; } if (document.activeElement !== ta && S.editing && !$('#props').contains(document.activeElement)) commitText(); }, 120));
 ta.addEventListener('pointerdown', e => e.stopPropagation());
-ta.addEventListener('dblclick', () => { const a = S.editing; if (a && a.t === 'tedit' && !a.para && Date.now() - editStart < 1500) toParagraph(a); });
+/* double-clic dans le texte en cours de modification = sélection du mot (comportement normal) ; le paragraphe entier : bouton ¶ */
 
 /* ================= Original text editing ================= */
 const lineCache = new Map();
@@ -2031,6 +2031,75 @@ const GENERIC = { 'serif':['"Tinos", serif','Tinos'], 'monospace':['"Cousine", m
 const cleanFontName = n => (n||'').replace(/^[A-Z]{6}\+/,'');
 const familyOf = n => cleanFontName(n).replace(/[-,_].*$/,'').replace(/(PSMT|PS|MT|Std|Pro|LT)$/,'').replace(/([a-z])([A-Z])/g,'$1 $2').trim();
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* ---------- Police d'origine fiable ----------
+   pdf.js range les glyphes de la police intégrée dans la zone privée (U+E000…) et le « t » de la police peut tomber sur un autre glyphe
+   (ligature « ti », « tt »…) → texte modifié faux (« entire » pour « entre »), qui semblait collé par-dessus.
+   On relève, dans la liste d'opérations de la page, le glyphe réellement utilisé pour chaque caractère, puis on fabrique une police
+   dont le cmap va du vrai caractère au bon glyphe (police « pyr_… »), utilisée à l'écran, pour la vérification et à l'export. */
+const EMBU = new Map();   // loadedName pdf.js → { map: caractère → fontChar, name, bytes, ver }
+const EMBBYTES = new Map(); // nom de la police reconstruite → octets
+function sfntWithCmap(src, pairs){
+  const d = new DataView(src.buffer, src.byteOffset, src.byteLength), n0 = d.getUint16(4), tabs = [];
+  for (let i = 0; i < n0; i++){ const o = 12 + i*16; tabs.push({ tag:String.fromCharCode(...src.subarray(o, o+4)), off:d.getUint32(o+8), len:d.getUint32(o+12) }); }
+  if (!tabs.length || tabs.some(t => t.off + t.len > src.length)) return null;
+  pairs = pairs.slice().sort((a, b) => a[0] - b[0]);
+  const bmp = pairs.filter(q => q[0] < 0xFFFF), segs = bmp.concat([[0xFFFF, 0]]), sc = segs.length;
+  const f4 = new DataView(new ArrayBuffer(16 + sc*8)); let o = 0;
+  const es = Math.floor(Math.log2(sc)), sr = 2 * 2**es;
+  f4.setUint16(0, 4); f4.setUint16(2, 16 + sc*8); f4.setUint16(4, 0); f4.setUint16(6, sc*2); f4.setUint16(8, sr); f4.setUint16(10, es); f4.setUint16(12, sc*2 - sr); o = 14;
+  for (const q of segs){ f4.setUint16(o, q[0]); o += 2; } o += 2;
+  for (const q of segs){ f4.setUint16(o, q[0]); o += 2; }
+  for (const q of segs){ f4.setUint16(o, q[0] === 0xFFFF ? 1 : ((q[1] - q[0]) & 0xFFFF)); o += 2; }
+  const f12 = new DataView(new ArrayBuffer(16 + pairs.length*12));
+  f12.setUint16(0, 12); f12.setUint32(4, 16 + pairs.length*12); f12.setUint32(12, pairs.length);
+  pairs.forEach((q, i) => { f12.setUint32(16 + i*12, q[0]); f12.setUint32(20 + i*12, q[0]); f12.setUint32(24 + i*12, q[1]); });
+  const cm = new Uint8Array(20 + f4.byteLength + f12.byteLength), cv = new DataView(cm.buffer);
+  cv.setUint16(2, 2); cv.setUint16(4, 3); cv.setUint16(6, 1); cv.setUint32(8, 20); cv.setUint16(12, 3); cv.setUint16(14, 10); cv.setUint32(16, 20 + f4.byteLength);
+  cm.set(new Uint8Array(f4.buffer), 20); cm.set(new Uint8Array(f12.buffer), 20 + f4.byteLength);
+  const list = tabs.filter(t => t.tag !== 'cmap').map(t => ({ tag:t.tag, data:src.subarray(t.off, t.off + t.len) })).concat([{ tag:'cmap', data:cm }]).sort((a, b) => a.tag < b.tag ? -1 : 1);
+  const n = list.length, hdr = 12 + n*16; let size = hdr; for (const t of list) size += (t.data.length + 3) & ~3;
+  const out = new Uint8Array(size), ov = new DataView(out.buffer);
+  out.set(src.subarray(0, 4), 0); const e2 = Math.floor(Math.log2(n)), r2 = 16 * 2**e2;
+  ov.setUint16(4, n); ov.setUint16(6, r2); ov.setUint16(8, e2); ov.setUint16(10, n*16 - r2);
+  let at = hdr;
+  list.forEach((t, i) => {
+    out.set(t.data, at); let sum = 0; const pad = (t.data.length + 3) & ~3;
+    for (let k = 0; k < pad; k += 4) sum = (sum + ov.getUint32(at + k)) >>> 0;
+    const r = 12 + i*16; for (let k = 0; k < 4; k++) out[r+k] = t.tag.charCodeAt(k);
+    ov.setUint32(r+4, sum); ov.setUint32(r+8, at); ov.setUint32(r+12, t.data.length); at += pad;
+  });
+  return out;
+}
+async function embBuild(pg, name){
+  const e = EMBU.get(name); let fo = null; try { fo = pg.commonObjs.get(name); } catch {}
+  if (!e || !fo || !fo.data || fo.isType3Font || fo.missingFile || !window.fontkit) return;
+  let fk; try { fk = window.fontkit.create(fo.data); } catch { return; }
+  const pairs = [];
+  for (const [u, fc] of e.map){ try { const g = fk.glyphForCodePoint(fc.codePointAt(0)); if (g && g.id) pairs.push([u.codePointAt(0), g.id]); } catch {} }
+  if (!pairs.length) return;
+  const bytes = sfntWithCmap(fo.data, pairs); if (!bytes) return;
+  const fam = 'pyr_' + name + '_' + (++e.ver);
+  try { const face = new FontFace(fam, bytes); await face.load(); document.fonts.add(face); }
+  catch(err){ console.warn('police reconstruite', name, err); return; }
+  e.name = fam; e.bytes = bytes; EMBBYTES.set(fam, bytes);
+}
+async function embScan(pg){
+  let ol; try { ol = await pg.getOperatorList(); } catch { return; }
+  const O = pdfjsLib.OPS, touched = new Set(); let f = null;
+  for (let i = 0; i < ol.fnArray.length; i++){
+    const fn = ol.fnArray[i];
+    if (fn === O.setFont){ f = ol.argsArray[i][0]; continue; }
+    if (fn !== O.showText || !f) continue;
+    let e = EMBU.get(f); if (!e){ e = { map:new Map(), name:null, bytes:null, ver:0 }; EMBU.set(f, e); }
+    for (const g of ol.argsArray[i][0]){
+      if (!g || typeof g !== 'object' || !g.unicode || !g.fontChar) continue;
+      const u = g.unicode.normalize('NFC');
+      if ([...u].length !== 1 || e.map.has(u)) continue;
+      e.map.set(u, g.fontChar); touched.add(f);
+    }
+  }
+  for (const f2 of touched) await embBuild(pg, f2);
+}
 function fontInfo(pg, fontName, style){
   let f = null; try { f = pg.commonObjs.get(fontName); } catch {}
   const raw = cleanFontName(f && f.name) || '';
@@ -2045,7 +2114,8 @@ function fontInfo(pg, fontName, style){
   const bun = !eq && bundledFor(raw);
   const base = eq ? [eq[1], eq[2]] : bun ? [`"${bun}", ${FONT_GEN[bun] || generic}`, bun] : GENERIC[generic];
   const eqStack = (fam && !/^g_d/.test(fam) ? `"${fam}", ` : '') + base[0];
-  const emb = f && f.loadedName && !f.missingFile && !f.isType3Font ? f.loadedName : null;
+  const eu = f && f.loadedName && EMBU.get(f.loadedName);
+  const emb = eu && eu.name && !f.missingFile && !f.isType3Font ? eu.name : null;
   return { raw: raw || 'Police non nommée', fam, bold, italic, eqStack, eqName: base[1], emb, ok: !!f, known: !!(eq || bun), generic };
 }
 const despace = t => / {2,}/.test(t) ? t.replace(/ {2,}/g,'\u0000').replace(/ /g,'').replace(/\u0000/g,' ') : t.replace(/ /g,'');
@@ -2089,6 +2159,7 @@ function getLines(p){
         } else { L = { x:it.x, y:it.y, ang:it.ang, fs:it.fs, font:it.font, str:it.str, lsp:it.lsp, start:it.along, end:it.along+it.w }; lines.push(L); }
       }
     }
+    try { await embScan(pg); } catch(e){ console.warn(e); }
     for (const L of lines){
       L.str = L.str.replace(/\s+$/,''); L.w = L.end - L.start;
       const st = tc.styles[L.font] || {};
@@ -2445,9 +2516,9 @@ async function refineFont(hi, L, lines, col){
   matchCache.set(key, res); return res;
 }
 let editReq = 0;
-async function startTedit(L){
+async function startTedit(L, pt){
   const p = cur(), tab = TI, req = ++editReq;
-  try { await startTeditInner(L, p, L.fi, tab, req); } catch(e){ console.error(e); toast('⚠️ Ce texte n’a pas pu être analysé'); }
+  try { await startTeditInner(L, p, L.fi, tab, req, pt); } catch(e){ console.error(e); toast('⚠️ Ce texte n’a pas pu être analysé'); }
 }
 async function prepPage(p, lines){
   let hi = null; try { hi = await hiRes(p); } catch(e){ console.warn(e); }
@@ -2492,7 +2563,7 @@ async function buildTedit(L, p, lines, hi, quick){
   calcFit(a); measureTedit(a);
   return a;
 }
-async function startTeditInner(L, p, fi, tab, req){
+async function startTeditInner(L, p, fi, tab, req, pt){
   const stale = () => req !== editReq || TI !== tab || cur() !== p || S.tool !== 'edit' || S.editing;
   const lines = S.lines || [];
   const hi = await prepPage(p, lines);
@@ -2500,7 +2571,7 @@ async function startTeditInner(L, p, fi, tab, req){
   const a = await buildTedit(L, p, lines, hi, true);
   if (stale()) return;
   a._dirty0 = S.dirty; a._snap = snap(); pushHist(a._snap); a._new = true; a._init = JSON.stringify([a.c, a.fs, a.fm, a.b, a.i]); A(p).push(a);
-  S.hover = null; editTedit(a, true);
+  S.hover = null; editTedit(a, true, pt);
   if (hi && !matchCache.has(L.font + '|' + L.fi.raw)){
     const col = { c:a.c0, bg:a.bg0, bgArr:hexArr(a.bg0) };
     refineFont(hi, L, lines, col).then(rf => {
@@ -2578,12 +2649,29 @@ async function toParagraph(a){
   commitText();
   await startPara(L, p);
 }
-function editTedit(a, isNew){
+/* position du curseur là où on a cliqué (au lieu de tout sélectionner : taper ne remplace plus toute la ligne) */
+function caretAt(a, pt){
+  if (!pt || a.para || !a.txt) return null;
+  const co = Math.cos(a.ang), si = Math.sin(a.ang), dx = pt.x - a.x, dy = pt.y - a.y;
+  const u = (dx*co + dy*si) - (a.ox||0), k = (a.hs||1)*(a.sq||1);
+  if (u <= 0) return 0;
+  mctx.font = teditFont(a, 10);
+  const chars = [...a.txt]; let prev = 0, acc = '';
+  for (let i = 0; i < chars.length; i++){
+    acc += chars[i];
+    const w = withSpacing(mctx, (a.ls||0)*10, (a.ws||0)*10, () => mctx.measureText(acc).width) / 10 * k;
+    if (u < (prev + w)/2) return acc.length - chars[i].length;
+    prev = w;
+  }
+  return a.txt.length;
+}
+function editTedit(a, isNew, pt){
   S.editing = a; S.sel = a; editPre = isNew ? null : snap(); a._prev = a.txt;
   ta.value = a.txt; ta.style.display = 'block'; placeTA();
   drawOverlay(); syncProps();
   editStart = Date.now();
-  const f = () => { ta.focus({ preventScroll:true }); ta.setSelectionRange(0, ta.value.length); };
+  const at = caretAt(a, pt);
+  const f = () => { ta.focus({ preventScroll:true }); if (at == null) ta.setSelectionRange(0, ta.value.length); else ta.setSelectionRange(at, at); };
   f(); setTimeout(() => { if (document.activeElement !== ta) f(); }, 30);
 }
 function commitTedit(a, p){
@@ -2615,7 +2703,7 @@ function teditProps(box, a){
   h += `<label class="cpick" title="Couleur du fond (zone qui cache l’ancien texte)" style="background:${a.bg};box-shadow:inset 0 0 0 2px var(--line2);border-radius:6px"><input type="color" id="tBg" value="${a.bg}"></label>`;
   if (a.para) h += `<div class="sep"></div>` + [['left','alignl','Aligner à gauche'],['center','alignc','Centrer'],['right','alignr','Aligner à droite'],['justify','alignj','Justifier']].map(([v,i,t]) => `<button class="ibtn${a.align===v?' on':''}" data-al="${v}" title="${t}">${ic(i)}</button>`).join('');
   h += `<div class="sep"></div>`;
-  if (!a.para) h += `<button class="ibtn" id="tPara" title="Modifier tout le paragraphe (double-clic)">${ic('para')}</button>`;
+  if (!a.para) h += `<button class="ibtn" id="tPara" title="Modifier tout le paragraphe">${ic('para')}</button>`;
   h += `<button class="ibtn" id="tEdit" title="Modifier le texte (double-clic)">${ic('edittext')}</button>`;
   h += `<button class="ibtn" id="tErase" title="Supprimer ce texte (Suppr)" style="color:var(--danger)">${ic('trash')}</button>`;
   if (a.ox || a.oy) h += `<button class="ibtn" id="tHome" title="Remettre le texte à sa place">${ic('move')}</button>`;
@@ -3201,7 +3289,7 @@ const RT = (() => {
   async function sourcesFor(a, p){
     const emb = a.fm === 'emb', w = !emb && a.b ? 700 : 400, it = !emb && !!a.i, src = [];
     if (emb && a.emb){
-      try { const pg = await S.docs[p.d].pdf.getPage(p.i + 1); const f = pg.commonObjs.get(a.emb); if (f && f.data && !f.isType3Font) src.push({ key:'emb:' + p.d + ':' + a.emb, bytes:[f.data] }); } catch {}
+      const by = EMBBYTES.get(a.emb); if (by) src.push({ key:'emb:' + a.emb, bytes:[by] });
     }
     const stack = emb ? a.eqStack : teditStack(a), sys = sysFonts();
     for (const fam of famsOf(stack)){
