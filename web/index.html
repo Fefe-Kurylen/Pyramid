@@ -2118,7 +2118,11 @@ function fontInfo(pg, fontName, style){
   const eqStack = (fam && !/^g_d/.test(fam) ? `"${fam}", ` : '') + base[0];
   const eu = f && f.loadedName && EMBU.get(f.loadedName);
   const emb = eu && eu.name && !f.missingFile && !f.isType3Font ? eu.name : null;
-  return { raw: raw || 'Police non nommée', fam, bold, italic, eqStack, eqName: base[1], emb, ok: !!f, known: !!(eq || bun), generic };
+  /* police standard non intégrée (Helvetica, Arial, Times, Courier) : le lecteur PDF la dessine lui-même → on réécrira avec la même */
+  const k = low.replace(/[^a-z]/g, '');
+  const std = f && f.missingFile && !f.isType3Font ? (/^(helvetica|arial)/.test(k) && !/narrow|black|condensed/.test(k) ? 'Helvetica'
+    : /^times/.test(k) ? 'Times' : /^courier/.test(k) ? 'Courier' : null) : null;
+  return { raw: raw || 'Police non nommée', fam, bold, italic, eqStack, eqName: base[1], emb, std, ok: !!f, known: !!(eq || bun), generic };
 }
 const despace = t => / {2,}/.test(t) ? t.replace(/ {2,}/g,'\u0000').replace(/ /g,'').replace(/\u0000/g,' ') : t.replace(/ /g,'');
 function getLines(p){
@@ -2546,11 +2550,11 @@ async function buildTedit(L, p, lines, hi, quick){
   const fi = L.fi;
   const col = hi ? sampleColorsHi(hi, L) : { bg:'#ffffff', c:'#000000', bgArr:[255,255,255] };
   const okSet = verifyFont(hi, p, L, lines, col);
-  let rf = null; if (hi){ const mk = L.font + '|' + L.fi.raw; if (!quick || matchCache.has(mk)){ try { rf = await refineFont(hi, L, lines, col); } catch(e){ console.warn(e); } } }
+  let rf = null; if (hi && !fi.std){ const mk = L.font + '|' + L.fi.raw; if (!quick || matchCache.has(mk)){ try { rf = await refineFont(hi, L, lines, col); } catch(e){ console.warn(e); } } }
   const cd = (() => { const u = hexArr(col.c), v = hexArr(col.bg); return Math.abs(u[0]-v[0]) + Math.abs(u[1]-v[1]) + Math.abs(u[2]-v[2]); })();
   if (cd < 60){ const v = hexArr(col.bg); col.c = (v[0]*0.3 + v[1]*0.59 + v[2]*0.11) > 140 ? '#000000' : '#ffffff'; }
   const a = { t:'tedit', x:L.x, y:L.y, ang:L.ang, fs:L.fs, ow:L.w, asc:L.asc, desc:L.desc, orig:L.str, txt:L.str, lsp:!!L.lsp,
-    c:col.c, c0:col.c, bg:col.bg, bg0:col.bg, b:fi.bold, i:fi.italic, emb:fi.emb, eqStack:fi.eqStack, eqName:fi.eqName, label:fi.raw, hs:1, ox:0, oy:0 };
+    c:col.c, c0:col.c, bg:col.bg, bg0:col.bg, b:fi.bold, i:fi.italic, emb:fi.emb, std:fi.std || null, eqStack:fi.eqStack, eqName:fi.eqName, label:fi.raw, hs:1, ox:0, oy:0 };
   const co = Math.cos(L.ang), si = Math.sin(L.ang), perp = -L.x*si + L.y*co, start = L.x*co + L.y*si;
   let room = Infinity;
   for (const o of lines){
@@ -2574,7 +2578,7 @@ async function startTeditInner(L, p, fi, tab, req, pt){
   if (stale()) return;
   a._dirty0 = S.dirty; a._snap = snap(); pushHist(a._snap); a._new = true; a._init = JSON.stringify([a.c, a.fs, a.fm, a.b, a.i]); A(p).push(a);
   S.hover = null; editTedit(a, true, pt);
-  if (hi && !matchCache.has(L.font + '|' + L.fi.raw)){
+  if (hi && !a.std && !matchCache.has(L.font + '|' + L.fi.raw)){
     const col = { c:a.c0, bg:a.bg0, bgArr:hexArr(a.bg0) };
     refineFont(hi, L, lines, col).then(rf => {
       if (!rf || !A(p).includes(a) || a._userFont) return;
@@ -3293,6 +3297,10 @@ const RT = (() => {
     if (emb && a.emb){
       const by = EMBBYTES.get(a.emb); if (by) src.push({ key:'emb:' + a.emb, bytes:[by] });
     }
+    if (a.std && !a._userFont){
+      const v = a.std === 'Times' ? ['Times-Roman','Times-Bold','Times-Italic','Times-BoldItalic'] : [a.std, a.std + '-Bold', a.std + '-Oblique', a.std + '-BoldOblique'];
+      const nm = v[(a.b ? 1 : 0) + (a.i ? 2 : 0)]; src.push({ key:'std:' + nm, std:nm });
+    }
     const stack = emb ? a.eqStack : teditStack(a), sys = sysFonts();
     for (const fam of famsOf(stack)){
       if (GENB[fam]){ src.push({ key:GENB[fam] + w + it, fam:GENB[fam] }); break; }
@@ -3312,6 +3320,10 @@ const RT = (() => {
     for (const s of src){
       if (cache.has(s.key)){ const v = cache.get(s.key); if (v && fits(v)) return v; continue; }
       let bytes = s.bytes;
+      if (s.std){
+        let f = null; try { f = await out.embedFont(s.std); f._pyrStd = true; } catch(e){ console.warn('police standard', s.std, e); }
+        cache.set(s.key, f ? [f] : null); if (f && fits([f])) return [f]; continue;
+      }
       if (!bytes && s.sys){ try { const r = await window.native.sysFont(s.sys, w >= 700, it); bytes = r ? [r] : null; } catch { bytes = null; } }
       if (!bytes && s.fam) bytes = await bundledFiles(s.fam, w, it);
       let fonts = null;
@@ -3326,7 +3338,7 @@ const RT = (() => {
   }
   /* pas de substitutions typographiques : chaque caractère garde son glyphe et reste retrouvable (copier / rechercher) */
   const NOFEAT = { liga:false, clig:false, dlig:false, hlig:false, calt:false, rlig:false, ccmp:false, locl:false, mark:false, mkmk:false, aalt:false, salt:false, rclt:false };
-  const hasCp = (f, cp) => { try { return f.embedder.font.hasGlyphForCodePoint(cp); } catch { return false; } };
+  const hasCp = (f, cp) => { try { return f._pyrStd ? f.embedder.encoding.canEncodeUnicodeCodePoint(cp) && f.embedder.font.getWidthOfGlyph(f.embedder.encoding.encodeUnicodeCodePoint(cp).name) > 0 : f.embedder.font.hasGlyphForCodePoint(cp); } catch { return false; } };
   function runs(fonts, txt){
     const out = [];
     for (const ch of txt){
