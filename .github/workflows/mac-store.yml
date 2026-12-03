@@ -9,7 +9,7 @@ on:
     paths: ['windows/package.json', '.github/workflows/mac-store.yml', '.github/scripts/mac_signing.py']
   workflow_dispatch:
 concurrency:
-  group: apple          # même groupe que l'iPhone : un seul certificat de distribution créé à la fois
+  group: mac-store      # ses propres certificats (révoqués à la fin) : peut tourner en même temps que l'iPhone
   cancel-in-progress: false
 jobs:
   mac:
