@@ -18,6 +18,9 @@ final class BrowserStore: ObservableObject {
     // UI
     @Published var showTabs = false
     @Published var showMenu = false
+    @Published var showPasswords = false
+    /// « Enregistrer le mot de passe ? » / « Remplir avec Qafila » au-dessus de la barre.
+    @Published var passwordOffer: PasswordOffer?
     @Published var showSettings = false
     @Published var showBookmarks = false
     @Published var showHistory = false
@@ -349,6 +352,7 @@ final class BrowserStore: ObservableObject {
         // Diagnostic (CI) : -QafilaURL <adresse> ouvre une seule page ; -QafilaJS <script> l'exécute 9 s plus tard
         // (ex. remplir et envoyer un formulaire) ; -QafilaSearch <texte> part de la page de démarrage, ouvre la saisie
         // d'adresse (clavier) puis lance la recherche comme un vrai utilisateur.
+        tabManager.startDebugTimer()
         func arg(_ name: String) -> String? { args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         if let raw = arg("-QafilaURL") ?? (arg("-QafilaSearch") != nil ? "" : nil) {
             settings = Settings()
