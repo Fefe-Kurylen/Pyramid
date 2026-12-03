@@ -1,6 +1,7 @@
-# Images de présentation (Microsoft Store 3840×2160, iPhone 6,9" 1320×2868, iPad 13" 2064×2752)
+# Images de présentation (Microsoft Store 3840×2160, Mac App Store 2880×1800, iPhone 6,9" 1320×2868, iPad 13" 2064×2752)
+# python3 composer.py        → toutes les images ; python3 composer.py mac → seulement celles du Mac
 # à partir des captures brutes de brut/ (captures-ordi.py, captures-mobile.py)
-import os, html
+import os, sys, html
 from playwright.sync_api import sync_playwright
 H = os.path.dirname(os.path.abspath(__file__)); B = os.path.join(H, 'brut')
 ICON = os.path.abspath(os.path.join(H, '..', '..', 'windows', 'build', 'icon.png'))
@@ -54,13 +55,13 @@ li i:after{{content:'';border:solid #fff;border-width:0 3px 3px 0;transform:rota
 .shot{{position:absolute;overflow:hidden;background:#000;box-shadow:0 50px 140px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.10)}}
 .shot img{{display:block;width:100%}}
 """
-def ordi_html(src, title, sub, pts):
+def ordi_html(src, title, sub, pts, top=150):
     li = ''.join(f'<li><i style="width:30px;height:30px"></i>{html.escape(p)}</li>' for p in pts)
     return f"""<html><head><meta charset=utf-8><style>{CSS}
     .l{{position:absolute;left:96px;top:0;bottom:0;width:640px;display:flex;flex-direction:column;justify-content:center;gap:34px}}
     .brand{{font-size:26px}} h1{{font-size:78px}} .sub{{font-size:28px;max-width:600px}} ul{{display:grid;gap:18px;margin-top:6px}} li{{font-size:25px}}
     li i:after{{width:7px;height:13px}}
-    .shot{{left:790px;top:150px;width:1240px;border-radius:22px}}
+    .shot{{left:790px;top:{top}px;width:1240px;border-radius:22px}}
     </style></head><body><div class=l><div class=brand><img src="file://{ICON}" width=54 height=54>Pyramid PDF</div>
     <h1>{title}</h1><div class=sub>{html.escape(sub)}</div><ul>{li}</ul></div>
     <div class=shot><img src="file://{src}"></div></body></html>"""
@@ -81,6 +82,11 @@ def render(pg, doc, path):
     pg.goto('file://' + tmp); pg.wait_for_timeout(500); pg.screenshot(path=path); os.remove(tmp)
 with sync_playwright() as p:
     b = p.chromium.launch()
+    MAC = len(sys.argv) > 1 and sys.argv[1] == 'mac'
+    # Mac App Store : 16/10, 2880×1800
+    pg = b.new_page(viewport={'width': 1920, 'height': 1200}, device_scale_factor=1.5)
+    for n, src, t, s, pts in ORDI: render(pg, ordi_html(os.path.join(B, src + '.png'), t, s, pts, top=212), os.path.join(OUT_AP, 'mac-' + n + '.png'))
+    if MAC: b.close(); print('ok'); sys.exit()
     pg = b.new_page(viewport={'width': 1920, 'height': 1080}, device_scale_factor=2)
     for n, src, t, s, pts in ORDI: render(pg, ordi_html(os.path.join(B, src + '.png'), t, s, pts), os.path.join(OUT_MS, n + '.png'))
     for dev, vp, dpr in [('iphone', (440, 956), 3), ('ipad', (1032, 1376), 2)]:

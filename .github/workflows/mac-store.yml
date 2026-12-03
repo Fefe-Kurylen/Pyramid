@@ -55,15 +55,15 @@ jobs:
         run: |
           BUILD=$((100 + ${{ github.run_number }}))
           npx electron-builder --mac mas --universal --publish never -c.buildVersion=$BUILD
-          ls -la dist/mas-universal dist/*.pkg
+          ls -la dist/mas-universal
           APP="dist/mas-universal/Pyramid PDF.app"
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -d --entitlements :- "$APP" | head -40
-          pkgutil --check-signature dist/*.pkg
+          pkgutil --check-signature dist/mas-universal/*.pkg
       - name: Envoi sur App Store Connect
         if: steps.ok.outputs.ok == '1'
         run: |
-          PKG=$(ls dist/*.pkg | head -1)
+          PKG=$(ls dist/mas-universal/*.pkg | head -1)
           xcrun altool --validate-app -f "$PKG" -t macos --apiKey $ASC_KEY_ID --apiIssuer $ASC_ISSUER_ID || true
           xcrun altool --upload-app -f "$PKG" -t macos --apiKey $ASC_KEY_ID --apiIssuer $ASC_ISSUER_ID
           echo "✅ Pyramid PDF $(node -p "require('./package.json').version") ($((100 + ${{ github.run_number }}))) pour Mac envoyée sur App Store Connect"
