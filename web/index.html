@@ -4443,7 +4443,7 @@ const toggleThumbs = () => {
 };
 $('#rNum').onclick = toggleThumbs; $('#pnum').onclick = toggleThumbs;
 // Téléphone (iPhone, Android) : appli sur abonnement, pas de bouton « Soutenir »
-if (window.native && /^(ios|android)$/.test(window.native.platform || '')) $('#heartBtn').style.display = 'none';
+if (window.native && (window.native.mas || /^(ios|android)$/.test(window.native.platform || ''))) $('#heartBtn').style.display = 'none';
 $('#editBtn').onclick = () => setMode('edit');
 $('#doneBtn').onclick = () => setMode('read');
 $('#rPrev').onclick = () => goto(S.cur - 1);

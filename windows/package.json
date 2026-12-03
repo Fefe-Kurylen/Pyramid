@@ -200,7 +200,38 @@
       "node_modules/wasm-feature-detect/**",
       "node_modules/zlibjs/**",
       "ocr/**"
-    ]
+    ],
+    "mas": {
+      "identity": "QF99DC6M7L",
+      "target": [
+        {
+          "target": "mas",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "type": "distribution",
+      "hardenedRuntime": false,
+      "entitlements": "build/entitlements.mas.plist",
+      "entitlementsInherit": "build/entitlements.mas.inherit.plist",
+      "entitlementsLoginHelper": "build/entitlements.mas.loginhelper.plist",
+      "provisioningProfile": "build/mas.provisionprofile",
+      "artifactName": "Pyramid-PDF-MacAppStore-${version}.${ext}",
+      "extendInfo": {
+        "NSHumanReadableCopyright": "© 2026 Kurylen",
+        "ElectronTeamID": "QF99DC6M7L",
+        "ITSAppUsesNonExemptEncryption": false,
+        "LSMinimumSystemVersion": "11.0",
+        "NSLocalNetworkUsageDescription": "Pyramid PDF cherche les imprimantes-scanners de votre réseau Wi-Fi pour numériser vos documents, et reçoit les pages scannées avec votre téléphone.",
+        "NSBonjourServices": [
+          "_uscan._tcp",
+          "_uscans._tcp"
+        ]
+      }
+    }
   },
   "dependencies": {
     "bonjour-service": "^1.4.4",

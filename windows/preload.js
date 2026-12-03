@@ -21,5 +21,6 @@ contextBridge.exposeInMainWorld('native', {
   scannerScan: (id, opts) => ipcRenderer.invoke('scanner-scan', id, opts),
   scannerCancel: () => ipcRenderer.invoke('scanner-cancel'),
   onScanner: cb => ipcRenderer.on('scanner-event', (e, o) => cb(o)),
-  platform: process.platform
+  platform: process.platform,
+  mas: !!process.mas
 });

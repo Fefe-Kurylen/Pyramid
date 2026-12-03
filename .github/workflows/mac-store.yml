@@ -1,0 +1,81 @@
+# Mac App Store, sur un Mac de GitHub :
+#  appli Electron en version « mas » (bac à sable Apple), universelle (Apple Silicon + Intel),
+#  signée avec un certificat + un profil créés pour cet envoi (puis révoqués), envoyée sur App Store Connect.
+# Secrets du dépôt : ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (mêmes que pour l'iPhone)
+name: Mac - Mac App Store
+on:
+  push:
+    branches: [main]
+    paths: ['windows/package.json', '.github/workflows/mac-store.yml', '.github/scripts/mac_signing.py']
+  workflow_dispatch:
+concurrency:
+  group: apple          # même groupe que l'iPhone : un seul certificat de distribution créé à la fois
+  cancel-in-progress: false
+jobs:
+  mac:
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: windows
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      HAS_P8: ${{ secrets.ASC_KEY_P8 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets présents ?
+        id: ok
+        run: |
+          if [ -n "$ASC_KEY_ID" ] && [ "$HAS_P8" = "true" ]; then echo "ok=1" >> $GITHUB_OUTPUT; else echo "ok=0" >> $GITHUB_OUTPUT; echo "Secrets Apple absents : rien à faire"; fi
+      - uses: actions/setup-node@v4
+        if: steps.ok.outputs.ok == '1'
+        with:
+          node-version: 22
+      - if: steps.ok.outputs.ok == '1'
+        run: npm ci
+      - name: Clé App Store Connect
+        if: steps.ok.outputs.ok == '1'
+        run: |
+          mkdir -p ~/private_keys
+          printf '%s' "${{ secrets.ASC_KEY_P8 }}" > ~/private_keys/AuthKey_$ASC_KEY_ID.p8
+      - name: Certificats (appli + installateur) et profil Mac App Store (créés pour cet envoi)
+        if: steps.ok.outputs.ok == '1'
+        working-directory: .
+        env:
+          ASC_KEY_PATH: /Users/runner/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          BUNDLE_ID: fr.pyramid.pdf
+          WORK: /Users/runner/mas-signing
+        run: |
+          pip3 install --break-system-packages -q pyjwt cryptography 2>/dev/null || pip3 install -q pyjwt cryptography
+          python3 .github/scripts/mac_signing.py setup
+      - name: Fabrication (Mac App Store, universelle) + signature
+        if: steps.ok.outputs.ok == '1'
+        env:
+          CSC_KEYCHAIN: /Users/runner/mas-signing/mas.keychain-db
+        run: |
+          BUILD=$((100 + ${{ github.run_number }}))
+          npx electron-builder --mac mas --universal --publish never -c.buildVersion=$BUILD
+          ls -la dist/mas-universal dist/*.pkg
+          APP="dist/mas-universal/Pyramid PDF.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -d --entitlements :- "$APP" | head -40
+          pkgutil --check-signature dist/*.pkg
+      - name: Envoi sur App Store Connect
+        if: steps.ok.outputs.ok == '1'
+        run: |
+          PKG=$(ls dist/*.pkg | head -1)
+          xcrun altool --validate-app -f "$PKG" -t macos --apiKey $ASC_KEY_ID --apiIssuer $ASC_ISSUER_ID || true
+          xcrun altool --upload-app -f "$PKG" -t macos --apiKey $ASC_KEY_ID --apiIssuer $ASC_ISSUER_ID
+          echo "✅ Pyramid PDF $(node -p "require('./package.json').version") ($((100 + ${{ github.run_number }}))) pour Mac envoyée sur App Store Connect"
+      - name: Nettoyage (profil supprimé, certificats révoqués)
+        if: always() && steps.ok.outputs.ok == '1'
+        working-directory: .
+        env:
+          ASC_KEY_PATH: /Users/runner/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          WORK: /Users/runner/mas-signing
+        run: |
+          python3 .github/scripts/mac_signing.py cleanup || true
+          rm -rf $HOME/mas-signing windows/build/mas.provisionprofile
+      - if: always()
+        working-directory: .
+        run: rm -rf ~/private_keys
