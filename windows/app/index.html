@@ -3960,7 +3960,7 @@ async function pageImage(p, K){
   return c;
 }
 const PAPER = { A4:[210,297], A3:[297,420], A5:[148,210], Letter:[215.9,279.4], Legal:[215.9,355.6] };
-const PRINT_DEF = { copies:1, collate:true, range:'all', custom:'', color:'color', quality:150, orient:'auto', duplex:'simplex', per:1, fit:'fit', paper:'A4', printer:'' };
+const PRINT_DEF = { copies:1, collate:true, range:'all', custom:'', color:'color', quality:300, orient:'auto', duplex:'simplex', per:1, fit:'fit', paper:'A4', printer:'' };
 let PRINT = { ...PRINT_DEF };
 try { Object.assign(PRINT, JSON.parse(store.get('pyramid-print') || '{}'), { copies:1, range:'all', custom:'' }); } catch {}
 function printPages(){
