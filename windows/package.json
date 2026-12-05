@@ -1,6 +1,6 @@
 {
   "name": "pyramid",
-  "version": "1.4.22",
+  "version": "1.4.23",
   "description": "Pyramid PDF — éditeur PDF",
   "main": "main.js",
   "scripts": {

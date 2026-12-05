@@ -908,6 +908,7 @@ function modal(html, onMount){
     root.innerHTML = `<div class="card">${html}</div>`;
     $('#modalRoot').appendChild(root);
     const close = v => { root.remove(); resolve(v); };
+    root._close = close;
     root.addEventListener('pointerdown', e => { if(e.target===root) close(null); });
     root.querySelectorAll('[data-ic]').forEach(el => el.insertAdjacentHTML('afterbegin', ic(el.dataset.ic)));
     onMount && onMount(root.firstElementChild, close);
@@ -4539,7 +4540,11 @@ stage.addEventListener('wheel', e => {
 // Keyboard
 window.addEventListener('keydown', e => {
   if (menuEl && e.key === 'Escape'){ e.preventDefault(); closeMenu(); return; }
-  if ($('#modalRoot').children.length) return;
+  if ($('#modalRoot').children.length){
+    /* Échap ferme la fenêtre du dessus (comme un clic à côté) */
+    if (e.key === 'Escape' && !e.defaultPrevented){ const m = $('#modalRoot').lastElementChild; if (m && m._close){ e.preventDefault(); m._close(null); } }
+    return;
+  }
   if (e.target.tagName==='INPUT' || e.target.tagName==='SELECT' || e.target===ta) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (mod && k==='o'){ e.preventDefault(); $('#fOpen').click(); return; }
