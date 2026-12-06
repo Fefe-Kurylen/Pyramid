@@ -195,7 +195,7 @@ final class BrowserStore: ObservableObject {
         case .scrollBottom: web.evaluateJavaScript("window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'})")
         case .home: tabManager.load(newTabURL(), in: tab.id)
         case .settings: showSettings = true
-        case .customize: showToolbarEditor = true
+        case .customize: showSettings = true
         case .menu: showMenu.toggle()
         case .address: beginEditing()
         case .darkMode: settings.appearance = isDarkScheme ? .light : .dark
@@ -356,6 +356,12 @@ final class BrowserStore: ObservableObject {
         func arg(_ name: String) -> String? { args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         if let raw = arg("-QafilaURL") ?? (arg("-QafilaSearch") != nil ? "" : nil) {
             settings = Settings()
+            if arg("-QafilaInterface") == "brave" { settings.browserInterface = .brave }
+            if let screen = arg("-QafilaOpen") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                    switch screen { case "settings": self?.showSettings = true; case "menu": self?.showMenu = true; default: break }
+                }
+            }
             let tab = BrowserTab(url: raw.isEmpty ? nil : URL(string: raw))
             tabs = [tab]; selectedTabID = tab.id
             if let q = arg("-QafilaSearch") {

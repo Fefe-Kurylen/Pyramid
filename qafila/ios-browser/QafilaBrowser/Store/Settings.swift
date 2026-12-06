@@ -142,6 +142,17 @@ enum FavoritesStyle: String, Codable, CaseIterable, Identifiable {
     var label: String { self == .icons ? L("Icônes (grille)") : L("Lettres (ligne)") }
 }
 
+/// Interface du navigateur (06/12/2026, choix de Félix : plus de personnalisation, deux interfaces copiées à l'identique).
+enum BrowserInterface: String, Codable, CaseIterable, Identifiable {
+    case safari, brave
+    var id: String { rawValue }
+    var label: String { self == .safari ? L("Comme Safari") : L("Comme Brave") }
+    var detail: String {
+        self == .safari ? L("Barre en verre en bas : retour, adresse, menu ⋯. La page passe sous la barre.")
+                        : L("Adresse en haut avec le bouclier, barre d'outils en bas : précédent, suivant, nouvel onglet, onglets, menu.")
+    }
+}
+
 /// Taille de l'interface (barre, menu, onglets) : multiplie les dimensions et les polices de la barre.
 enum InterfaceSize: String, Codable, CaseIterable, Identifiable {
     case compact, standard, large
@@ -310,6 +321,7 @@ struct Settings: Codable, Equatable {
     var newTabPage: NewTabPage = .start
     var newTabCustomURL: String = ""
     // Apparence
+    var browserInterface: BrowserInterface = .safari
     var appearance: Appearance = .system
     var accent: AccentColor = .mono
     var barColorLight: BarColor = .mist
@@ -365,7 +377,7 @@ struct Settings: Codable, Equatable {
     var suspendTabsInLowPower: Bool = true
     /// Version des réglages par défaut : à chaque nouvelle série de défauts, les anciens réglages sont adaptés une fois.
     var defaultsVersion: Int = Settings.currentDefaults
-    static let currentDefaults = 4
+    static let currentDefaults = 5
 
     var ui: CGFloat { interfaceSize.scale }
     /// Style prêt en cours, ou nil si des réglages fins l'ont modifié.
@@ -378,7 +390,7 @@ struct Settings: Codable, Equatable {
 extension Settings {
     enum CodingKeys: String, CodingKey {
         case searchEngine, searchBaseURL, customSearchTemplate, suggestions, hideAIAnswers, newTabPage, newTabCustomURL
-        case appearance, accent, barColorLight, barColorDark, appIcon, haptics, look
+        case browserInterface, appearance, accent, barColorLight, barColorDark, appIcon, haptics, look
         case toolbar, glassTransparency, buttonWeight, interfaceSize, favoritesStyle, menuIcon, scrollBehavior, landscapeTopBar, edgeSwipeNavigation
         case addressStyle, addressShowsFavicon, addressShowsReadingTime, addressTap, addressLongPress
         case tabsLayout, thumbnailSize, tabsSort, groupTabsByDomain, autoCloseTabs, comfortMode
@@ -394,6 +406,7 @@ extension Settings {
         searchEngine = v(.searchEngine, searchEngine); searchBaseURL = v(.searchBaseURL, searchBaseURL)
         customSearchTemplate = v(.customSearchTemplate, customSearchTemplate); suggestions = v(.suggestions, suggestions)
         hideAIAnswers = v(.hideAIAnswers, hideAIAnswers); newTabPage = v(.newTabPage, newTabPage); newTabCustomURL = v(.newTabCustomURL, newTabCustomURL)
+        browserInterface = v(.browserInterface, browserInterface)
         appearance = v(.appearance, appearance); accent = v(.accent, accent); barColorLight = v(.barColorLight, barColorLight)
         barColorDark = v(.barColorDark, barColorDark); appIcon = v(.appIcon, appIcon); haptics = v(.haptics, haptics); look = v(.look, look)
         toolbar = v(.toolbar, toolbar); glassTransparency = min(max(v(.glassTransparency, glassTransparency), 0), 1); buttonWeight = v(.buttonWeight, buttonWeight); menuIcon = v(.menuIcon, menuIcon)
@@ -426,5 +439,10 @@ extension Settings {
         // Version 4 : menu simplifié, si l'ancien menu standard n'avait pas été modifié.
         if version < 4, toolbar.menu.map(\.action) == ToolbarConfig.previousStandardMenu.map(\.action) { toolbar.menu = ToolbarConfig.standardMenu }
         defaultsVersion = Settings.currentDefaults
+        // 06/12/2026 : la personnalisation fine est retirée (seuls l'interface, les couleurs et les tailles restent) :
+        // les anciens choix ne s'appliquent plus.
+        buttonWeight = .regular; favoritesStyle = .icons; menuIcon = .dots; scrollBehavior = .shrink
+        tabsLayout = .grid; thumbnailSize = .large; tabsSort = .date; groupTabsByDomain = false; comfortMode = false
+        addressStyle = .safari; toolbar.menu = ToolbarConfig.standardMenu
     }
 }

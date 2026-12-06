@@ -118,6 +118,7 @@
     "many": "Fermer les %d onglets",
     "other": "Fermer les %d onglets"
   },
+  "colors_section": "Couleurs",
   "comfort": "Confort",
   "comfort_mode": "Mode confort (une main)",
   "comfort_mode_sub": "Listes d'onglets ancrées en bas, près du pouce.",
@@ -175,6 +176,11 @@
   "icon_ink": "Encre",
   "icon_weight": "Graisse des icônes",
   "in_power_save": "En mode Économie d'énergie",
+  "interface_brave": "Comme Brave",
+  "interface_brave_desc": "Onglets en haut, barre d'outils dessous : précédent, suivant, recharger, adresse, bouclier, menu.",
+  "interface_safari": "Comme Safari",
+  "interface_safari_desc": "Une barre d'outils : précédent, suivant, adresse au centre, partager, nouvel onglet, onglets.",
+  "interface_section": "Interface",
   "items_count": {
     "one": "%d élément",
     "many": "%d éléments",

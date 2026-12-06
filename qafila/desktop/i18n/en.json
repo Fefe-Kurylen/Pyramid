@@ -115,6 +115,7 @@
     "one": "Close %d tab",
     "other": "Close all %d tabs"
   },
+  "colors_section": "Colors",
   "comfort": "Comfort",
   "comfort_mode": "Comfort mode (one hand)",
   "comfort_mode_sub": "Tab lists anchored at the bottom, near your thumb.",
@@ -164,6 +165,11 @@
   "icon_ink": "Ink",
   "icon_weight": "Icon weight",
   "in_power_save": "In Battery Saver mode",
+  "interface_brave": "Like Brave",
+  "interface_brave_desc": "Tabs on top, toolbar below: back, forward, reload, address, shield, menu.",
+  "interface_safari": "Like Safari",
+  "interface_safari_desc": "One toolbar: back, forward, centered address, share, new tab, tabs.",
+  "interface_section": "Interface",
   "items_count": {
     "one": "%d item",
     "other": "%d items"

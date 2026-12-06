@@ -149,7 +149,7 @@ function sanitize(raw) {
     if (ok !== undefined) out[k] = ok;
     else if (!Object.hasOwn(out, k)) out[k] = v; // clé d'une autre plateforme ou d'une version future : conservée telle quelle
   }
-  return out;
+  return normalize(out);
 }
 
 /** Arrière-plan de la fenêtre : Blanc en thème clair, Graphite (gris chaud) ou Noir en thème sombre. */
@@ -166,6 +166,31 @@ const LOOKS = {
   minimal: { uiStyle: 'modern', barLayout: 'one', toolbarStyle: 'glass', glassTransparency: 0.75, darkBackground: 'graphite', barSize: 'small', titleBarSize: 'small', bookmarksBarSize: 'small', uiScale: 0.9, showBookmarksBar: false, accent: 'mono', buttonWeight: 'thin', addressStyle: 'domainPill', scrollBehavior: 'shrink' },
   bold: { uiStyle: 'classic', barLayout: 'one', toolbarStyle: 'classic', glassTransparency: 0, darkBackground: 'black', barSize: 'large', titleBarSize: 'large', bookmarksBarSize: 'large', uiScale: 1.25, showBookmarksBar: true, accent: 'orange', buttonWeight: 'bold', addressStyle: 'safari', scrollBehavior: 'fixed' },
 };
+/**
+ * Interfaces (06/12/2026, choix de Félix) : la personnalisation fine est retirée. Deux interfaces copiées à l'identique,
+ * Safari (macOS) ou Brave ; restent au choix les couleurs (thème, accent, arrière-plan) et les tailles.
+ */
+const INTERFACES = {
+  safari: {
+    bar: ['back', 'forward', 'address', 'share', 'newTab', 'tabs', 'menu'],
+    set: { uiStyle: 'modern', barLayout: 'one', glassTransparency: 0, buttonWeight: 'regular', addressStyle: 'domainPill', addressShowsFavicon: true,
+      addressShowsReadingTime: false, scrollBehavior: 'fixed', barColorLight: 'mist', barColorDark: 'graphite', addressTap: 'edit', addressLongPress: 'menu', look: 'glass' },
+  },
+  brave: {
+    bar: ['back', 'forward', 'reload', 'address', 'blocker', 'menu'],
+    set: { uiStyle: 'modern', barLayout: 'one', glassTransparency: 0, buttonWeight: 'regular', addressStyle: 'fullURL', addressShowsFavicon: false,
+      addressShowsReadingTime: false, scrollBehavior: 'fixed', barColorLight: 'white', barColorDark: 'graphite', addressTap: 'edit', addressLongPress: 'menu', look: 'glass' },
+  },
+};
+function normalize(s) {
+  const id = s.browserInterface in INTERFACES ? s.browserInterface : 'safari';
+  const I = INTERFACES[id];
+  const out = { ...s, ...I.set, browserInterface: id };
+  const menu = contract.toolbarActions().defaultMenu.map(menuEntry);
+  out.toolbar = { bar: I.bar.map((a) => slot(a)), menu, style: 'classic', position: 'top', preset: undefined };
+  return out;
+}
+
 /** Style prêt qui correspond encore aux réglages, ou null (« Personnalisé »). */
 function currentLook(s) {
   const id = s?.look in LOOKS ? s.look : 'glass';
@@ -174,4 +199,4 @@ function currentLook(s) {
   return same ? id : null;
 }
 
-module.exports = { LOOKS, currentLook, describe, defaults, validate, sanitize, presetConfig, defaultToolbar, DESKTOP_DEFAULTS, BACKGROUNDS, backgroundColor };
+module.exports = { normalize, INTERFACES, LOOKS, currentLook, describe, defaults, validate, sanitize, presetConfig, defaultToolbar, DESKTOP_DEFAULTS, BACKGROUNDS, backgroundColor };

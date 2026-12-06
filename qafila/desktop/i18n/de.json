@@ -115,6 +115,7 @@
     "one": "%d Tab schließen",
     "other": "Alle %d Tabs schließen"
   },
+  "colors_section": "Farben",
   "comfort": "Komfort",
   "comfort_mode": "Komfortmodus (einhändig)",
   "comfort_mode_sub": "Tab-Listen unten verankert, nah am Daumen.",
@@ -164,6 +165,11 @@
   "icon_ink": "Tinte",
   "icon_weight": "Symbolstärke",
   "in_power_save": "Im Energiesparmodus",
+  "interface_brave": "Wie Brave",
+  "interface_brave_desc": "Tabs oben, Symbolleiste darunter: Zurück, Vor, Neu laden, Adresse, Schild, Menü.",
+  "interface_safari": "Wie Safari",
+  "interface_safari_desc": "Eine Symbolleiste: Zurück, Vor, Adresse in der Mitte, Teilen, neuer Tab, Tabs.",
+  "interface_section": "Oberfläche",
   "items_count": {
     "one": "%d Element",
     "other": "%d Elemente"

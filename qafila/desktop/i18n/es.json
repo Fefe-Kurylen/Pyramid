@@ -117,6 +117,7 @@
     "many": "Cerrar las %d pestañas",
     "other": "Cerrar las %d pestañas"
   },
+  "colors_section": "Colores",
   "comfort": "Comodidad",
   "comfort_mode": "Modo comodidad (una mano)",
   "comfort_mode_sub": "Listas de pestañas ancladas abajo, cerca del pulgar.",
@@ -166,6 +167,11 @@
   "icon_ink": "Tinta",
   "icon_weight": "Grosor de los iconos",
   "in_power_save": "En modo Ahorro de energía",
+  "interface_brave": "Como Brave",
+  "interface_brave_desc": "Pestañas arriba, barra debajo: atrás, adelante, recargar, dirección, escudo, menú.",
+  "interface_safari": "Como Safari",
+  "interface_safari_desc": "Una barra: atrás, adelante, dirección centrada, compartir, nueva pestaña, pestañas.",
+  "interface_section": "Interfaz",
   "items_count": {
     "one": "%d elemento",
     "many": "%d elementos",

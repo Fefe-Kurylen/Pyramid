@@ -2,7 +2,7 @@
 // (6 styles), rangée d'icônes du contrat, saisie d'adresse avec suggestions, recherche dans la page.
 import {
   q, S, $, t, esc, STRIP, backgroundHex, barSizes, bookmarkSizes, bookmarksBarOn, splitBar, actionLabel, selectedTab, settings, toolbar, palette, accentRGB, favicon, readingLabel,
-  shortURL, setOverlay, renderNow, toast, onRender,
+  shortURL, setOverlay, renderNow, toast, onRender, braveUI, tabStripHeight,
 } from './core.js';
 import { icon, actionIcon, tabsGlyph } from './icons.js';
 import { perform, actionState, isActive, isEnabled } from './actions.js';
@@ -53,6 +53,11 @@ export function applyTheme() {
   const tbg = p.site ? hex(p.site) : backgroundHex();
   if (titlebarSig !== tbg + miniFg) { titlebarSig = tbg + miniFg; q.ui.titlebar(tbg, miniFg).catch(() => {}); }
   root.classList.toggle('mac', S.cfg?.app?.platform === 'darwin');
+  // Interfaces copiées à l'identique (06/12/2026) : Safari (macOS) ou Brave (bande d'onglets + barre d'outils).
+  const iface = settings().browserInterface === 'brave' ? 'brave' : 'safari';
+  root.classList.toggle('iface-brave', iface === 'brave');
+  root.classList.toggle('iface-safari', iface === 'safari');
+  root.style.setProperty('--ts', tabStripHeight() + 'px');
   const acc = accentRGB();
   if (acc) root.style.setProperty('--accent', `rgb(${acc.join(',')})`); else root.style.removeProperty('--accent');
   root.classList.toggle('accent-mono', !acc);
@@ -561,6 +566,41 @@ function updateSegMask() {
 }
 window.addEventListener('resize', () => requestAnimationFrame(updateSegMask));
 
+// ----- Bande d'onglets (interface Brave) -----
+let lastStripHTML = '';
+function renderTabStrip() {
+  const el = $('#tabstrip');
+  if (!el) return;
+  if (!braveUI()) { el.hidden = true; lastStripHTML = ''; return; }
+  const tab = selectedTab();
+  const priv = !!tab?.isPrivate;
+  const list = S.state.tabs.filter((x) => !!x.isPrivate === priv);
+  const html = list.map((x) => {
+    const sel = x.id === S.state.selected;
+    const title = x.title || x.host || t('new_tab');
+    const spin = x.loading ? '<span class="ts-spin"></span>' : favicon(x, 16);
+    return `<div class="ts-tab${sel ? ' sel' : ''}" data-ts="${x.id}" title="${esc(title)}" role="tab" aria-selected="${sel}">${spin}<span class="ts-title"><bdi>${esc(title)}</bdi></span><button class="ts-x" data-tsclose="${x.id}" title="${esc(t('action_close_tab'))}" aria-label="${esc(t('action_close_tab'))}">${icon('xmark', 11)}</button></div>`;
+  }).join('') + `<button class="ts-new" data-tsnew title="${esc(t('new_tab'))}" aria-label="${esc(t('new_tab'))}">${icon('plus', 16)}</button>`;
+  el.hidden = false;
+  if (html !== lastStripHTML) { el.innerHTML = html; lastStripHTML = html; }
+}
+
+function installTabStripEvents() {
+  const el = $('#tabstrip');
+  if (!el) return;
+  el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+  el.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-tsclose]');
+    if (c) { e.stopPropagation(); q.tabs.close(c.dataset.tsclose); return; }
+    if (e.target.closest('[data-tsnew]')) { q.tabs.create({ isPrivate: !!selectedTab()?.isPrivate }); return; }
+    const it = e.target.closest('[data-ts]');
+    if (it && it.dataset.ts !== S.state.selected) q.tabs.select(it.dataset.ts);
+  });
+  // Clic molette : ferme l'onglet ; double-clic dans la zone vide : nouvel onglet (comme Chrome / Brave).
+  el.addEventListener('auxclick', (e) => { const it = e.target.closest('[data-ts]'); if (it && e.button === 1) q.tabs.close(it.dataset.ts); });
+  el.addEventListener('dblclick', (e) => { if (e.target === el) q.tabs.create({ isPrivate: !!selectedTab()?.isPrivate }); });
+}
+
 // ----- Rendu de la barre -----
 let mode = null; // 'row' | 'editing' | 'find' : la saisie n'est pas reconstruite à chaque mise à jour
 let lastRowHTML = '';
@@ -586,6 +626,7 @@ function renderBar() {
     }
   }
   renderBookmarksBar();
+  renderTabStrip();
   updateSegMask();
   const sg = $('#suggest');
   if (sg && want !== 'editing') sg.hidden = true;
@@ -640,6 +681,7 @@ function addressLongPress() {
 }
 
 export function installBarEvents() {
+  installTabStripEvents();
   const bar = $('#bar');
   bar.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('[data-address]') || e.button !== 0) return;

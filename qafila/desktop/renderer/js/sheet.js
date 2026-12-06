@@ -156,18 +156,24 @@ P.settings = () => {
   const lang = s.language ? t('lang_' + s.language) : t('language_system');
   return {
     title: actionLabel('settings'), root: true,
-    body: lookPicker() + `<button class="priv-card" data-nav="privacy"><span class="priv-ic">${icon('shieldHalf', 22)}</span><span class="priv-t">${esc(t('privacy_card_title'))}<span class="priv-s">${esc(t('privacy_card_sub'))}</span></span></button>`
+    // 06/12/2026 (choix de Félix) : plus de personnalisation fine. Restent l'interface (Safari ou Brave),
+    // les couleurs et les tailles.
+    body: group([segmented('browserInterface', [['safari', t('interface_safari')], ['brave', t('interface_brave')]], s.browserInterface || 'safari')],
+      { header: t('interface_section'), footer: t(s.browserInterface === 'brave' ? 'interface_brave_desc' : 'interface_safari_desc') })
+      + group([segmented('appearance', [['system', t('appearance_system')], ['light', t('appearance_light')], ['dark', t('appearance_dark')]]), backgroundSwatches(),
+        swatches('accent', Object.entries(ACCENTS).map(([k, rgb]) => [k, t('accent_' + k), `background:${rgb ? `rgb(${rgb})` : 'var(--text)'}`]))], { header: t('colors_section') })
+      + group([
+        labelledSegmented(t('size_interface'), 'uiScale', [[0.9, '90 %'], [1, '100 %'], [1.1, '110 %'], [1.25, '125 %'], [1.5, '150 %']]),
+        labelledSegmented(t('size_address_bar'), 'barSize', sizeOptions()),
+        S.cfg.app.platform === 'win32' ? labelledSegmented(t('size_title_bar'), 'titleBarSize', sizeOptions()) : '',
+        s.showBookmarksBar !== false ? labelledSegmented(t('bookmarks_bar'), 'bookmarksBarSize', sizeOptions()) : '',
+      ], { header: t('sizes') })
+      + group([toggleRow(t('bookmarks_bar'), 'showBookmarksBar', t('bookmarks_bar_sub'))])
       + group([
       sup
         ? `<button class="s-row" data-do="support"><span class="s-ic heart">${icon('heart', 20)}</span><span class="s-l">${esc(t('page_support'))}</span><span class="s-chev">${icon('external', 16)}</span></button>`
         : `<div class="s-row disabled" aria-disabled="true"><span class="s-ic heart">${icon('heart', 20)}</span><span class="s-l">${esc(t('page_support'))}</span><span class="s-v">${esc(t('support_coming_soon'))}</span></div>`,
     ], { footer: sup ? t('support_desktop_pitch') : '' }) + group([
-      navRow('grid', t('page_gallery'), '', 'gallery'),
-      navRow('circleHalf', t('page_appearance'), t('appearance_' + (s.appearance || 'system')), 'appearance'),
-      navRow('toolbarIcon', t('page_toolbar'), t(s.toolbar?.position === 'bottom' ? 'position_bottom' : 'position_top'), 'toolbar'),
-      navRow('link', t('page_address'), addressStyleLabel(s.addressStyle), 'address'),
-      navRow('squares', t('action_tabs'), t(s.tabsLayout === 'grid' ? 'layout_grid' : 'layout_list'), 'tabsSettings'),
-    ], { header: t('look_advanced') }) + group([
       navRow('search', t('page_search'), t('engine_' + (s.searchEngine || 'google')), 'search'),
       navRow('key', t('page_passwords'), vaultLabel(), 'passwords'),
       navRow('sync', t('page_transfer'), '', 'transfer'),

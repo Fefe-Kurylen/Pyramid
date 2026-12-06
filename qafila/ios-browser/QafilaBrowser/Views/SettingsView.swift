@@ -57,25 +57,38 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                // 06/12/2026 (choix de Félix) : plus de personnalisation fine. Restent l'interface (Safari ou Brave),
+                // les couleurs et les tailles.
                 Section {
-                    LookPicker().listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
-                } header: { Text("Style") } footer: {
-                    Text(store.settings.currentLook == nil ? L("Personnalisé : vos réglages fins ont modifié le style. Touchez un style pour y revenir.") : store.settings.look.description)
+                    InterfacePicker().listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                } header: { Text("Interface") } footer: { Text(store.settings.browserInterface.detail) }
+                Section("Couleurs") {
+                    Picker("Thème", selection: $store.settings.appearance) { ForEach(Appearance.allCases) { Text($0.label).tag($0) } }
+                        .pickerStyle(.segmented)
+                    SwatchRow(items: AccentColor.allCases, selection: $store.settings.accent, color: { $0.color }, label: { $0.label })
+                }
+                Section("Tailles") {
+                    Picker("Taille de l'interface", selection: $store.settings.interfaceSize) { ForEach(InterfaceSize.allCases) { Text($0.label).tag($0) } }
+                        .pickerStyle(.segmented)
+                    VStack(spacing: 8) {
+                        HStack {
+                            Text("Taille du texte des pages")
+                            Spacer()
+                            Text("\(Int((store.settings.textZoom * 100).rounded())) %").foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        HStack(spacing: 12) {
+                            Image(systemName: "textformat.size.smaller").foregroundStyle(.secondary)
+                            Slider(value: $store.settings.textZoom, in: 0.8...1.5, step: 0.05)
+                            Image(systemName: "textformat.size.larger").foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
                 }
                 Section { link(.support) }
                 Section {
-                    ForEach([SettingsRoute.appearance, .toolbar, .address, .tabs]) { link($0) }
-                    NavigationLink { ToolbarGalleryView(embedded: true) } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "square.grid.2x2").font(.system(size: 17, weight: store.settings.buttonWeight.fontWeight)).frame(width: 28)
-                            Text("Galerie de barres")
-                        }
-                    }
-                } header: { Text("Avancé") }
-                Section {
                     NavigationLink { PasswordsView().environmentObject(store) } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: "key").font(.system(size: 17, weight: store.settings.buttonWeight.fontWeight)).frame(width: 28)
+                            Image(systemName: "key").font(.system(size: 17, weight: .medium)).frame(width: 28)
                             Text(L("Mots de passe"))
                             Spacer()
                             Text("\(Passwords.all().count)").font(.system(size: 15)).foregroundStyle(.secondary)
@@ -149,6 +162,65 @@ struct SettingsView: View {
 // MARK: - Styles prêts
 
 /// Les quatre styles en grandes cartes : chaque miniature montre vraiment l'allure obtenue (position, forme et épaisseur de la barre).
+/// Choix de l'interface : deux vignettes (Safari / Brave).
+struct InterfacePicker: View {
+    @EnvironmentObject var store: BrowserStore
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(BrowserInterface.allCases) { i in
+                let on = store.settings.browserInterface == i
+                Button { withAnimation(.smooth(duration: 0.25)) { store.settings.browserInterface = i } } label: {
+                    VStack(spacing: 8) {
+                        preview(i)
+                            .frame(height: 118)
+                            .frame(maxWidth: .infinity)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.secondarySystemBackground)))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(on ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: on ? 2.5 : 1))
+                        HStack(spacing: 6) {
+                            Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Color.accentColor : .secondary)
+                            Text(i.label).font(.system(size: 15, weight: .semibold))
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder private func preview(_ i: BrowserInterface) -> some View {
+        if i == .safari {
+            VStack {
+                Spacer()
+                HStack(spacing: 4) {
+                    Circle().fill(.background).frame(width: 20, height: 20).overlay(Image(systemName: "chevron.left").font(.system(size: 9, weight: .semibold)))
+                    Capsule().fill(.background).frame(height: 20).overlay(Text("qafila.fr").font(.system(size: 9, weight: .medium)))
+                    Circle().fill(.background).frame(width: 20, height: 20).overlay(Image(systemName: "ellipsis").font(.system(size: 9, weight: .semibold)))
+                }
+                .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+                .padding(8)
+            }
+        } else {
+            VStack(spacing: 0) {
+                HStack(spacing: 4) {
+                    RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.08)).frame(height: 18)
+                        .overlay(Text("qafila.fr").font(.system(size: 9)).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6))
+                    Image(systemName: "shield.lefthalf.filled").font(.system(size: 11)).foregroundStyle(Color.braveOrange)
+                }
+                .padding(6).background(.background)
+                Spacer()
+                HStack {
+                    ForEach(["chevron.left", "chevron.right", "plus", "square.on.square", "line.3.horizontal"], id: \.self) {
+                        Image(systemName: $0).font(.system(size: 9, weight: .medium)).frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(.vertical, 7).background(.background)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+}
+
 struct LookPicker: View {
     @EnvironmentObject var store: BrowserStore
 

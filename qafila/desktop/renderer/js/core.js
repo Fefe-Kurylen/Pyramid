@@ -149,7 +149,10 @@ export function accentRGB() {
 export function bookmarksBarOn() { return settings().showBookmarksBar !== false; }
 
 /** Hauteur déclarée au processus principal (bande = hauteur + 2 × 12) : capsule 56 → bande 80 ; Classique / Verre → bande 60 ; + barre de favoris (taille normale). */
-export function barHeight() { const b = barSizes(); return (toolbar().style === 'floating' ? b.bar : b.full - 16) + (bookmarksBarOn() ? bookmarkSizes().h : 0); }
+export function barHeight() { const b = barSizes(); return (toolbar().style === 'floating' ? b.bar : b.full - 16) + (bookmarksBarOn() ? bookmarkSizes().h : 0) + tabStripHeight(); }
+/** Interface Brave : bande d'onglets au-dessus de la barre (hauteur suivant la taille de l'interface). */
+export function braveUI() { return settings().browserInterface === 'brave'; }
+export function tabStripHeight() { return braveUI() ? Math.round(38 * (Number(settings().uiScale) || 1)) : 0; }
 
 /** Bande (barre seule) ou fenêtre entière (menu, suggestions, écrans) ; le processus principal redimensionne la vue. */
 export async function syncChromeMode() {

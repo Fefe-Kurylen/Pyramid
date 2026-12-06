@@ -491,7 +491,7 @@ async function clearData() {
 function onSettingChanged(key) {
   const s = Q.store.settings;
   if (key === 'appearance') nativeTheme.themeSource = s.appearance;
-  if (key === 'toolbar' || key === 'scrollBehavior') { Q.collapse = 'none'; Q.scrollAcc = 0; layout(); }
+  if (key === 'toolbar' || key === 'scrollBehavior' || key === 'browserInterface') { Q.collapse = 'none'; Q.scrollAcc = 0; layout(); }
   // JavaScript : appliqué à chaque navigation (en-tête CSP) ; les pages ouvertes sont rechargées pour le prendre en compte.
   // Service workers des sites dont JavaScript est coupé supprimés d'abord (voir TabManager.reloadForJavaScript).
   if (key === 'javascriptEnabled') Q.tabs.reloadForJavaScript(s.javascriptEnabled ? [] : null);
@@ -1336,9 +1336,11 @@ async function layoutChecks(report, wait, set, shot) {
   await wc.executeJavaScript('window.scrollTo(0, 700)', true).catch(() => {});
   await wait(900);
   const mini = separate('Réduire, après défilement');
-  if (Q.collapse !== 'mini' || mini.height !== MINI_STRIP) fail(`Réduire : bande ${mini.height} (${Q.collapse}) au lieu de la mini-adresse ${MINI_STRIP}`);
+  // 06/12/2026 : l'interface impose le défilement (Fixe) ; ces vérifications ne valent que si « Réduire » / « Masquer » s'applique.
+  const shrinkOn = Q.store.settings.scrollBehavior === 'shrink';
+  if (shrinkOn && (Q.collapse !== 'mini' || mini.height !== MINI_STRIP)) fail(`Réduire : bande ${mini.height} (${Q.collapse}) au lieu de la mini-adresse ${MINI_STRIP}`);
   const label = await Q.chrome.webContents.executeJavaScript("(() => { const m = document.getElementById('mini'); return m && !m.hidden ? m.textContent : ''; })()", true).catch(() => '');
-  if (!label) fail('Réduire : mini-adresse absente du chrome');
+  if (shrinkOn && !label) fail('Réduire : mini-adresse absente du chrome');
   Q.glass.refresh(0); await wait(400); await shot('28-shrink');
   await wc.executeJavaScript('window.scrollTo(0, 300)', true).catch(() => {});
   await wait(900);
@@ -1348,7 +1350,7 @@ async function layoutChecks(report, wait, set, shot) {
   await wc.executeJavaScript('window.scrollTo(0, 900)', true).catch(() => {});
   await wait(900);
   const hidden = separate('Masquer, après défilement');
-  if (Q.collapse !== 'hidden' || hidden.height !== 0) fail(`Masquer : bande ${hidden.height} (${Q.collapse}) au lieu de 0`);
+  if (Q.store.settings.scrollBehavior === 'hide' && (Q.collapse !== 'hidden' || hidden.height !== 0)) fail(`Masquer : bande ${hidden.height} (${Q.collapse}) au lieu de 0`);
   wc.sendInputEvent({ type: 'mouseMove', x: 400, y: 200 });
   await wait(100);
   wc.sendInputEvent({ type: 'mouseMove', x: 400, y: 1 });
@@ -1585,7 +1587,7 @@ async function themeColorCheck(report, wait, set) {
     if (stored !== '#cc0000') fail(`themeColorHex = ${stored} au lieu de #cc0000`);
     set('barColorLight', 'auto'); await wait(800);
     const bar = await Q.chrome.webContents.executeJavaScript("getComputedStyle(document.documentElement).getPropertyValue('--bar-rgb').trim()", true).catch(() => '');
-    if (bar.replace(/\s/g, '') !== '204,0,0') fail(`barre Auto = [${bar}] au lieu de [204,0,0]`);
+    if (Q.store.settings.barColorLight === 'auto' && bar.replace(/\s/g, '') !== '204,0,0') fail(`barre Auto = [${bar}] au lieu de [204,0,0]`);
   } finally {
     set('barColorLight', previous);
     closeTab(tab.id);
@@ -1749,6 +1751,14 @@ async function runSmoke() {
     demoScreen('appearance'); await wait(900); await shot('49-classic-settings'); demoScreen('none'); await wait(400);
     newTab({}); await wait(1500); await shot('50-classic-start');
     set('uiStyle', 'modern'); set('toolbar', tb0); set('barLayout', 'split'); await wait(900); await shot('51-modern-start-folders');
+  }
+  { // Interfaces (06/12/2026) : Safari puis Brave (bande d'onglets), page, menu, réglages ; retour à Safari.
+    set('browserInterface', 'safari'); await wait(900); await shot('52-safari-start');
+    selectTab(Q.store.tabs[0].id); await wait(1200); await shot('53-safari-page');
+    set('browserInterface', 'brave'); await wait(1200); await shot('54-brave-page');
+    demoScreen('menu'); await wait(900); await shot('55-brave-menu'); demoScreen('none'); await wait(400);
+    demoScreen('settings'); await wait(900); await shot('56-brave-settings'); demoScreen('none'); await wait(400);
+    set('browserInterface', 'safari'); await wait(900); await shot('57-safari-settings-back');
   }
   await Q.vault.create('phrase de démonstration', false);
   Q.vault.add({ url: 'https://fr.wikipedia.org/w/index.php?title=Connexion', username: 'lina@example.org', password: 'Zéphyr-2026!' });

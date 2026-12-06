@@ -590,3 +590,35 @@ browser-action-list.ext-actions::part(badge) { font-size: 9px; }
 .look-bold { background: #000; color: #fff; } .look-bold .lt-bar { left: 0; right: 0; top: 0; height: 38px; padding: 0 10px; background: #1f1f21; border-bottom: 3px solid #ff9500; }
 .look-bold .lt-bar i { width: 18px; height: 18px; opacity: .9; } .look-bold .lt-bar b { height: 18px; opacity: .3; } .look-bold .lt-fav { top: 46px; height: 9px; opacity: .3; } .look-bold .lt-page { top: 64px; } .look-bold .lt-page i { height: 7px; opacity: .3; }
 :root.dark .look-classic { background: #1c1c1e; color: #eee; } :root.dark .look-classic .lt-bar { background: #000; border-color: #333; } :root.dark .look-classic .lt-bar b { background: #2c2c2e; box-shadow: none; } :root.dark .look-minimal { background: #1c1c1e; color: #eee; }
+
+/* ----- Interfaces copiées à l'identique (06/12/2026) ----- */
+/* Safari (macOS) : une barre d'outils, adresse centrée de largeur limitée, boutons de part et d'autre. */
+:root.iface-safari .row.inline { padding: 0 12px; gap: 2px; }
+:root.iface-safari .row.inline .address { flex: 0 1 560px; margin: 0 auto; border-radius: 10px; background: var(--bfill); }
+:root.iface-safari .row.inline .address .dom-pill .h { font-size: 14px; font-weight: 500; }
+:root.iface-safari .row.inline .btn[data-action="share"] { margin-inline-start: auto; }
+:root.iface-safari .row.inline .btn[data-action="forward"] { margin-inline-end: auto; }
+
+/* Brave : bande d'onglets en haut, barre d'outils dessous (adresse à gauche, bouclier à droite), barre de favoris. */
+.tabstrip { position: fixed; left: 0; right: 0; top: 0; height: var(--ts, 0px); z-index: 3; display: flex; align-items: flex-end; gap: 2px; padding: 0 8px;
+  background: rgba(0, 0, 0, .06); color: var(--bfg); overflow: hidden; }
+:root.dark .tabstrip { background: rgba(0, 0, 0, .35); }
+.tabstrip[hidden] { display: none; }
+:root.iface-brave .bar { top: var(--ts, 0px); height: calc(var(--strip) - var(--bm, 0px) - var(--ts, 0px)); }
+.ts-tab { position: relative; flex: 0 1 230px; min-width: 44px; height: calc(var(--ts, 38px) - 6px); display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px;
+  border-radius: 9px 9px 0 0; font-size: 12.5px; cursor: default; user-select: none; transition: background-color .12s; }
+.ts-tab:hover { background: rgba(var(--bar-rgb), .55); }
+.ts-tab.sel { background: rgb(var(--bar-rgb)); }
+.ts-tab + .ts-tab:not(.sel)::before { content: ""; position: absolute; left: -1px; top: 25%; bottom: 25%; width: 1px; background: var(--bsep); }
+.ts-tab.sel + .ts-tab::before, .ts-tab:hover + .ts-tab::before { display: none; }
+.ts-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts-x { flex: none; width: 20px; height: 20px; border-radius: 10px; display: grid; place-items: center; color: var(--bfg2); opacity: 0; }
+.ts-tab:hover .ts-x, .ts-tab.sel .ts-x { opacity: 1; }
+.ts-x:hover { background: var(--bfill); color: var(--bfg); }
+.ts-new { flex: none; width: 30px; height: 30px; margin: 0 0 3px 4px; border-radius: 15px; display: grid; place-items: center; color: var(--bfg); }
+.ts-new:hover { background: var(--bfill); }
+.ts-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--bfill); border-top-color: #fb542b; animation: ts-spin .8s linear infinite; flex: none; }
+@keyframes ts-spin { to { transform: rotate(360deg); } }
+:root.iface-brave .row.inline .address { border-radius: 999px; background: var(--bfill); margin: 0 8px; }
+:root.iface-brave .row.inline .btn[data-action="blocker"] { color: #fb542b; }
+:root.iface-brave .row.inline .btn[data-action="blocker"].off { color: var(--bfg2); }

@@ -414,8 +414,13 @@ class Store extends EventEmitter {
     if (v === undefined) return false;
     if (JSON.stringify(this.settings[key]) === JSON.stringify(v)) return true;
     this.settings[key] = v;
+    // L'interface choisie impose la barre et ses réglages : les clés modifiées par elle sont annoncées aussi.
+    const before = this.settings;
+    const after = settingsSchema.normalize(before);
+    this.settings = after;
     this.scheduleSave();
-    this.emit('setting', key, v);
+    for (const k of Object.keys(after)) if (k !== key && JSON.stringify(after[k]) !== JSON.stringify(before[k])) this.emit('setting', k, after[k]);
+    this.emit('setting', key, this.settings[key]);
     return true;
   }
 
