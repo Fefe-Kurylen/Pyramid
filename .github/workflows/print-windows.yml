@@ -1,0 +1,48 @@
+# Impression réelle sous Windows : Pyramid imprime sur 2 imprimantes Windows dont la sortie va dans un fichier
+#  - « PDF-FICHIER » : pilote Microsoft Print To PDF (sans marge matérielle)
+#  - « PS-MARGES »   : pilote PostScript MS Publisher Imagesetter (zone imprimable réduite, comme une vraie imprimante)
+# Les fichiers produits sont dans les « artifacts » du run.
+name: Windows - test impression
+on:
+  push:
+    branches: [main]
+    paths: ['windows/main.js', 'tests/print-win.js', '.github/workflows/print-windows.yml']
+  workflow_dispatch:
+jobs:
+  print:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: windows
+      - name: Imprimantes de test (sortie dans un fichier)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\pt | Out-Null
+          Get-PrinterDriver | Select-Object -ExpandProperty Name
+          Add-PrinterPort -Name "C:\pt\ms.pdf"
+          Add-Printer -Name "PDF-FICHIER" -DriverName "Microsoft Print To PDF" -PortName "C:\pt\ms.pdf"
+          try { Add-PrinterDriver -Name "MS Publisher Imagesetter" } catch { Write-Host "pilote PS : $_" }
+          Add-PrinterPort -Name "C:\pt\ps.ps"
+          try { Add-Printer -Name "PS-MARGES" -DriverName "MS Publisher Imagesetter" -PortName "C:\pt\ps.ps" } catch { Write-Host "imprimante PS : $_" }
+          Get-Printer | Format-Table Name, DriverName, PortName
+      - name: Impressions
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\pt\out | Out-Null
+          foreach ($doc in @('tests\docs\multi.pdf','store\vitrine\facture-demo.pdf')) {
+            $n = [IO.Path]::GetFileNameWithoutExtension($doc)
+            foreach ($fit in @('fit','actual')) {
+              node tests/print-win.js $doc "PDF-FICHIER" $fit "C:\pt\ms.pdf" "C:\pt\out\$n-$fit-ms.pdf"
+              node tests/print-win.js $doc "PS-MARGES" $fit "C:\pt\ps.ps" "C:\pt\out\$n-$fit-marges.ps"
+            }
+          }
+          Get-ChildItem C:\pt\out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: impressions-windows
+          path: C:\pt\out

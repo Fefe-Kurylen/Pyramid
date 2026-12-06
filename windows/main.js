@@ -117,7 +117,9 @@ ipcMain.handle('print', async (e, pages, o) => {
   const per = [1, 2, 4].includes(o.per) ? o.per : 1, actual = o.fit === 'actual' && per === 1;
   const cols = per === 4 ? 2 : (per === 2 ? (land ? 2 : 1) : 1), rows = per / cols;
   // 1 page par feuille : taille exacte (taille réelle) ou ajustée à la zone imprimable
-  const pad = per === 1 ? 0 : 5, gap = per === 1 ? 0 : 4;
+  /* Tout en millimètres (jamais vw/vh : sous Windows l'impression les calcule parfois en points de l'imprimante → page énorme dont on ne voit qu'un coin).
+     Ajuster : marge de sécurité de 5 mm (zone que toutes les imprimantes savent imprimer) ; Taille réelle : feuille entière. */
+  const pad = actual ? 0 : 5, gap = per === 1 ? 0 : 4;
   const ok = pages.filter(p => p && /^data:image\/(jpeg|png);base64,/.test(p.src));
   if (!ok.length) return { ok: false, err: 'aucune page' };
   let body = '';
@@ -127,9 +129,9 @@ ipcMain.handle('print', async (e, pages, o) => {
       return `<div class="c"><img src="${p.src}"${st}></div>`;
     }).join('') + '</div>';
   }
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:${paper} ${land ? 'landscape' : 'portrait'}${actual ? ';margin:0' : ''}}
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:${paper} ${land ? 'landscape' : 'portrait'};margin:0}
 html,body{margin:0;padding:0;background:#fff}
-.s{width:${actual ? W + 'mm' : '100vw'};height:${actual ? (H - 0.6).toFixed(2) + 'mm' : 'calc(100vh - 0.6mm)'};box-sizing:border-box;padding:${pad}mm;display:grid;gap:${gap}mm;grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr));overflow:hidden;page-break-after:always;break-after:page}
+.s{width:${W}mm;height:${(H - 0.6).toFixed(2)}mm;box-sizing:border-box;padding:${pad}mm;display:grid;gap:${gap}mm;grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr));overflow:hidden;page-break-after:always;break-after:page}
 .s:last-child{page-break-after:auto;break-after:auto}
 .c{position:relative;min-width:0;min-height:0;overflow:hidden}
 .c img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain${o.color === false ? ';filter:grayscale(1)' : ''}}
@@ -140,8 +142,7 @@ html,body{margin:0;padding:0;background:#fff}
     await w.loadFile(f);
     const opts = {
       silent: true, printBackground: true, color: o.color !== false, landscape: land, pageSize: paper,
-      // ajusté : page posée dans la zone imprimable de l'imprimante (rien de coupé, bien centré) ; taille réelle : feuille entière
-      margins: { marginType: actual ? 'none' : 'printableArea' }, copies: Math.max(1, Math.min(99, o.copies | 0 || 1)), collate: o.collate !== false,
+      margins: { marginType: 'none' }, copies: Math.max(1, Math.min(99, o.copies | 0 || 1)), collate: o.collate !== false,
       duplexMode: ['simplex', 'shortEdge', 'longEdge'].includes(o.duplexMode) ? o.duplexMode : 'simplex',
       scaleFactor: 100
     };
