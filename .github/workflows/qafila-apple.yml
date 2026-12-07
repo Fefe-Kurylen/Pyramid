@@ -163,5 +163,9 @@ jobs:
         run: |
           mkdir -p ~/keys && printf '%s' "${{ secrets.ASC_KEY_P8 }}" > ~/keys/k.p8
           pip install -q pyjwt cryptography
-          ASC_KEY_PATH=~/keys/k.p8 python3 .github/scripts/asc_status.py
+          if [ -n "${{ contains(github.event.head_commit.message, '[retrait]') && 'oui' || '' }}" ]; then
+            ASC_KEY_PATH=~/keys/k.p8 python3 .github/scripts/asc_withdraw.py
+          else
+            ASC_KEY_PATH=~/keys/k.p8 python3 .github/scripts/asc_status.py
+          fi
 
