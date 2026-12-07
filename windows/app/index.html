@@ -101,6 +101,24 @@ select{background:var(--panel2);color:var(--text);border:1px solid var(--line2);
 #pagebar .num{padding:0 8px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 #pagebar .num b{color:var(--text);font-weight:600}
 
+/* ---------- Barre fixe (disposition « Barre », par défaut sur ordinateur) : une seule ligne fine sous l'en-tête ---------- */
+#fixbar{display:none}
+.barbtns{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px;margin-top:6px}
+.bchk{display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;padding:3px 0}
+.bchk input{accent-color:var(--accent);width:16px;height:16px}
+@media (min-width:761px){
+  [data-layout=barre] #fixbar{display:flex;align-items:center;gap:2px;flex:none;height:calc(42px*var(--uiz));padding:0 10px;border-bottom:1px solid var(--line);background:var(--panel);--ib:calc(30px*var(--uiz));--is:calc(17px*var(--uiz));overflow-x:auto;overflow-y:hidden;scrollbar-width:none;position:relative;z-index:9}
+  [data-layout=barre] #fixbar::-webkit-scrollbar{display:none}
+  [data-layout=barre] #fixbar > .float{position:static;transform:none!important;background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0;gap:1px;border-radius:0;animation:none!important;flex:none}
+  [data-layout=barre] #fixbar .sep{height:18px;margin:0 6px}
+  [data-layout=barre] #fixbar .btn{height:calc(30px*var(--uiz));padding:0 12px;font-size:13px}
+  [data-layout=barre] #fixbar #pagebar{margin-left:auto}
+  [data-layout=barre] #fixbar #rbar #editBtn{margin-left:8px}
+  [data-layout=barre] #props{top:calc(42px*var(--uiz) + 10px)}
+  [data-layout=barre] #stageIn{padding:24px 32px 32px}
+  [data-layout=barre] #rIn{padding-top:12px}
+}
+/* boutons masqués par l'utilisateur (Personnaliser → Boutons de la barre) */
 /* ---------- Barre d’icônes Pro + poignée des miniatures ---------- */
 #rail{display:none}
 #sideGrip{width:7px;margin:0 -3px;flex:none;cursor:col-resize;position:relative;z-index:6;touch-action:none}
@@ -656,6 +674,7 @@ html:not(.reading) #reader,html:not(.reading) #rbar{display:none!important}
   <aside id="side"></aside>
   <div id="sideGrip" title="Glisser pour redimensionner les miniatures (double-clic : taille par défaut)"></div>
   <section id="center">
+    <div id="fixbar"></div>
     <div class="float" id="rbar">
       <button class="ibtn" id="rPrev" data-ic="left" title="Page précédente (←)"></button>
       <span class="num" id="rNum"></span>
@@ -1157,7 +1176,9 @@ async function renderMain(){
   const PH = isMobile(), MAXPX = PH ? 6e6 : 14e6;
   let dpr = Math.min(window.devicePixelRatio || 1, PH ? 2 : 2.5);
   const px = dw*scale*dpr * dh*scale*dpr; if (px > MAXPX) dpr *= Math.sqrt(MAXPX / px);
-  const pg = await S.docs[p.d].pdf.getPage(p.i+1);
+  const sp = S.editing ? null : strippedFor(p);
+  const pg = sp ? sp.pg : await S.docs[p.d].pdf.getPage(p.i+1);
+  S.stripOk = sp ? sp.ok : null;
   if (seq !== renderSeq) return;
   const vp = pg.getViewport({ scale: scale*dpr, rotation: rotOf(p) });
   const off = document.createElement('canvas'); off.width = Math.ceil(vp.width); off.height = Math.ceil(vp.height);
@@ -1312,7 +1333,7 @@ function drawOverlayNow(){
   const ctx = ov.getContext('2d'), k = S.scale*S.dpr;
   ctx.clearRect(0,0,ov.width,ov.height);
   const ed = S.editing && ta.style.display !== 'none' ? S.editing : null;
-  for (const a of A(p)) if (a !== ed) drawAnnot(ctx,a,k);
+  for (const a of A(p)) if (a !== ed) drawAnnot(ctx, a, k, !!(S.stripOk && S.stripOk.has(a)));
   if (S.tool === 'edit' && S.lines && S.linesFor === lkey(p)){
     const rgb = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim();
     for (const L of S.lines){
@@ -1959,7 +1980,7 @@ function commitText(){
   const a = S.editing; if (!a) return;
   S.editing = null; ta.style.display = 'none';
   const p = S.pages.find(q => A(q).includes(a));
-  if (a.t === 'tedit') return commitTedit(a, p);
+  if (a.t === 'tedit'){ const r = commitTedit(a, p); if (p) strippedFor(p); return r; }
   if (!p){ editPre = null; if (S.sel === a) S.sel = null; drawOverlay(); syncProps(); return; }
   const changed = a.txt !== ta.value; a.txt = ta.value;
   if (!a.txt.trim()){ if (p){ const L=A(p); L.splice(L.indexOf(a),1); } if (S.sel===a) S.sel=null; }
@@ -3443,6 +3464,47 @@ const RT = (() => {
   }
   return { strip, drawTedit, zoneOf, zoneOfRect, lex, fill:FILL };
 })();
+/* ===== Modification « comme Adobe » : à l'écran, la page est redessinée SANS l'ancien texte des lignes modifiées
+   (même retrait que l'export, RT.strip), au lieu d'un cache posé par-dessus. Calculé en arrière-plan après chaque
+   modification ; tant que ce n'est pas prêt (ou si le texte d'origine est une image), le cache sert de secours. ===== */
+const STRIPC = new Map(), STRIPSRC = new Map();
+let stripTimer = 0;
+function stripKey(p){
+  const teds = A(p).filter(a => a.t === 'tedit' && a.orig != null);
+  if (!teds.length) return null;
+  return { teds, key: p.d + '|' + p.i + '|' + teds.map(a => [a.x, a.y, a.ang, a.fs, a.ow, a.para ? a.colW : 0, a.nr0 || 0, a.lh || 0].map(v => Math.round((+v || 0)*100)).join(',')).join(';') };
+}
+function strippedFor(p){
+  const k = stripKey(p); if (!k) return null;
+  const c = STRIPC.get(p.id);
+  if (c && c.key === k.key) return c.res || null;
+  if (!c || c.key !== k.key){
+    const ent = { key:k.key, res:null };
+    STRIPC.set(p.id, ent);
+    clearTimeout(stripTimer);
+    stripTimer = setTimeout(async () => {
+      try {
+        let src = STRIPSRC.get(p.d);
+        if (!src){ src = PDFLib.PDFDocument.load(S.docs[p.d].bytes, { ignoreEncryption:false }); STRIPSRC.set(p.d, src); }
+        const doc = await src, out = await PDFLib.PDFDocument.create();
+        const [cp] = await out.copyPages(doc, [p.i]); out.addPage(cp);
+        const stats = RT.strip(out, cp, k.teds.map(a => RT.zoneOf(p, a)));
+        const ok = new Set();
+        k.teds.forEach((a, i) => { const st = stats && stats[i], need = [...String(a.orig || '')].filter(ch => !/\s/.test(ch)).length;
+          if (st && st.vis >= Math.max(1, need*0.6)) ok.add(a); });
+        if (!ok.size || STRIPC.get(p.id) !== ent) return;
+        const bytes = await out.save({ useObjectStreams:false });
+        const pdf = await pdfjsLib.getDocument({ data: bytes, isEvalSupported:false, fontExtraProperties:true }).promise;
+        const pg = await pdf.getPage(1);
+        if (STRIPC.get(p.id) !== ent){ pdf.destroy(); return; }
+        ent.res = { pg, pdf, ok };
+        if (MODE === 'read'){ const rp = RP.find(r => r.p === p); if (rp) renderRP(rp); }
+        else if (cur() === p) renderMain();
+      } catch(e){ console.warn('aperçu sans l’ancien texte', e); }
+    }, 250);
+  }
+  return null;
+}
 /* ================= Export ================= */
 let dl = null;
 (async () => { try { if (window.claude && window.claude.use) dl = await window.claude.use('downloads'); } catch {} })();
@@ -3732,19 +3794,51 @@ async function doSplit(parts, dst, redact){
 }
 
 /* ================= Personnalisation ================= */
-const DEF_SET = { theme:'graphite', accent:'#c8703f', layout:'classique', density:'confort', icons:'m', radius:'doux', thumbs:'left', wheel:'zoom' };
+const DEF_SET = { theme:'graphite', accent:'#c8703f', layout:'barre', density:'confort', icons:'m', radius:'doux', thumbs:'left', wheel:'zoom', hide:null };
 let SET = { ...DEF_SET };
 try { Object.assign(SET, JSON.parse(store.get('pyramid-settings') || '{}')); } catch {}
+/* 1.4.25 : passage une fois à la barre fixe (l'ancienne disposition flottante « Classique » reste au choix) */
+if (!store.get('pyramid-barre')){ if (SET.layout === 'classique') SET.layout = 'barre'; store.set('pyramid-settings', JSON.stringify(SET)); store.set('pyramid-barre', '1'); }
+/* boutons de la barre : [clé, sélecteur, libellé, visible par défaut] — les essentiels restent visibles, le reste se réaffiche dans Personnaliser */
+const BARBTN = [
+  ['find', '#rFind', '🔍 Rechercher (lecture)', true],
+  ['print', '#rPrint', '🖨️ Imprimer', true],
+  ['scanr', '#rScan,#dscanBtn', '🖨️ Numériser avec l’imprimante', false],
+  ['scanp', '#scanBtn', '📱 Scanner avec le téléphone', false],
+  ['sign', '#rSign', '✒️ Signer', true],
+  ['rfit', '#rzFit,#zFit', '↔️ Ajuster à l’écran', false],
+  ['select', '[data-tool=select]', '👆 Sélectionner / déplacer', true],
+  ['addtext', '[data-tool=text]', '🔤 Ajouter du texte', true],
+  ['replace', '#findBtn', '🔁 Rechercher et remplacer', false],
+  ['pen', '[data-tool=pen]', '🖊️ Dessiner', true],
+  ['hl', '[data-tool=hl]', '🖍️ Surligner', true],
+  ['rect', '[data-tool=rect]', '⬜ Rectangle', false],
+  ['wo', '[data-tool=wo]', '🩹 Masquer une zone', true],
+  ['img', '#imgBtn', '🖼️ Insérer une image', true],
+  ['rot', '#rotL,#rotR', '🔄 Pivoter la page', true],
+  ['move', '#mvU,#mvD', '↕️ Déplacer la page (flèches)', false],
+  ['addpg', '#addPg', '📄 Page vierge', true],
+  ['dup', '#dup', '📑 Dupliquer la page', false],
+  ['del', '#del', '🗑️ Supprimer la page', true],
+  ['split', '#splitBtn', '✂️ Séparer les pages', false],
+  ['heart', '#heartBtn', '❤️ Soutenir', false],
+  ['import', '#importBtn', '📥 Importer', true],
+];
+const barHidden = k => { const h = SET.hide || BARBTN.filter(b => !b[3]).map(b => b[0]); return h.includes(k); };
+function applyBarHide(){
+  let st = document.getElementById('barHideCss');
+  if (!st){ st = document.createElement('style'); st.id = 'barHideCss'; document.head.appendChild(st); }
+  st.textContent = BARBTN.filter(b => barHidden(b[0])).map(b => b[1].split(',').map(q => '@media (min-width:761px){' + q + '{display:none!important}}').join('')).join('');
+}
 if (ACCENT_MAP[String(SET.accent).toLowerCase()]) SET.accent = ACCENT_MAP[String(SET.accent).toLowerCase()];
 const RAIL_MQ = window.matchMedia('(min-width:761px)');
 function placeRail(){
-  const rail = $('#rail'), center = $('#center'), rbar = $('#rbar'), tools = $('#tools'), pb = $('#pagebar');
+  const rail = $('#rail'), fix = $('#fixbar'), center = $('#center'), rbar = $('#rbar'), tools = $('#tools'), pb = $('#pagebar');
   if (!rail) return;
-  if (SET.layout === 'pro' && RAIL_MQ.matches){
-    if (rbar.parentNode !== rail){ rail.append(rbar, tools, pb); }
-  } else if (rbar.parentNode === rail){
-    center.insertBefore(rbar, $('#reader')); center.insertBefore(tools, $('#props')); center.appendChild(pb);
-  }
+  const want = RAIL_MQ.matches && SET.layout === 'pro' ? rail : RAIL_MQ.matches && SET.layout === 'barre' ? fix : center;
+  if (rbar.parentNode === want) return;
+  if (want === center){ center.insertBefore(rbar, $('#reader')); center.insertBefore(tools, $('#props')); center.appendChild(pb); }
+  else want.append(rbar, tools, pb);
 }
 RAIL_MQ.addEventListener && RAIL_MQ.addEventListener('change', placeRail);
 function applySettings(save = true){
@@ -3752,7 +3846,7 @@ function applySettings(save = true){
   r.dataset.theme = SET.theme; r.dataset.layout = SET.layout; r.dataset.density = SET.density === 'compact' ? 'compact' : 'confort';
   if (SET.icons === 'm') delete r.dataset.icons; else r.dataset.icons = SET.icons;
   r.dataset.radius = SET.radius; r.dataset.thumbs = SET.thumbs;
-  placeRail();
+  placeRail(); applyBarHide();
   setAccent(SET.accent);
   if (save) store.set('pyramid-settings', JSON.stringify(SET));
   if (window.native && window.native.setTitleBar){
@@ -3769,7 +3863,8 @@ function openSettings(){
   modal(`<h2>⚙️ Personnaliser Pyramid PDF</h2><div class="sub">Les changements s’appliquent tout de suite et sont mémorisés.</div>
     <div class="setrow"><span class="lbl">🌗 Thème</span><div class="themes">${themeBtns}</div></div>
     <div class="setrow"><span class="lbl">💧 Couleur d’accent</span><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center" data-acc>${ACCENTS.map(c=>`<button class="sw${c===SET.accent.toLowerCase()?' on':''}" data-a="${c}" style="background:${c};width:28px;height:28px"></button>`).join('')}<label class="cpick" style="width:28px;height:28px" title="Couleur personnalisée"><input type="color" value="${SET.accent}"></label></div></div>
-    <div class="setrow"><span class="lbl">🧱 Disposition</span>${seg('layout',[['classique','Classique'],['pro','Pro'],['focus','Focus']])}</div>
+    <div class="setrow"><span class="lbl">🧱 Disposition</span>${seg('layout',[['barre','Barre fixe'],['classique','Flottante'],['pro','Pro'],['focus','Focus']])}</div>
+    <div class="setrow hide-m"><span class="lbl">🧰 Boutons de la barre</span><div class="barbtns">${BARBTN.map(b => `<label class="bchk"><input type="checkbox" data-bb="${b[0]}" ${barHidden(b[0]) ? '' : 'checked'}> ${b[2]}</label>`).join('')}</div><div class="note">Les fonctions essentielles (Modifier, Modifier le texte, Exporter, pages, zoom) restent toujours visibles.</div></div>
     <div class="setrow"><span class="lbl">🗂️ Miniatures des pages</span>${seg('thumbs',[['left','À gauche'],['right','À droite'],['hidden','Masquées']])}</div>
     <div class="setrow"><span class="lbl">📏 Densité</span>${seg('density',[['compact','Compacte'],['confort','Confortable']])}</div>
     <div class="setrow"><span class="lbl">🔍 Taille de l’interface (icônes et barres d’outils)</span>${seg('icons',[['s','Petite'],['m','Moyenne'],['l','Grande'],['xl','Très grande']])}</div>
@@ -3799,10 +3894,13 @@ function openSettings(){
     card.querySelector('input[type=color]').oninput = e => { SET.accent = e.target.value; applySettings(); refresh(); };
     card.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = () => {
       const k = sg.dataset.key; SET[k] = b.dataset.v;
-      if (k === 'layout') SET.thumbs = { classique:'left', pro:'right', focus:'hidden' }[b.dataset.v];
+      if (k === 'layout') SET.thumbs = { barre:'left', classique:'left', pro:'right', focus:'hidden' }[b.dataset.v];
       applySettings(); refresh();
     }));
-    card.querySelector('[data-reset]').onclick = () => { SET = { ...DEF_SET }; applySettings(); refresh(); };
+    card.querySelectorAll('[data-bb]').forEach(cb => cb.onchange = () => {
+      SET.hide = [...card.querySelectorAll('[data-bb]')].filter(x => !x.checked).map(x => x.dataset.bb); applySettings();
+    });
+    card.querySelector('[data-reset]').onclick = () => { SET = { ...DEF_SET }; applySettings(); refresh(); card.querySelectorAll('[data-bb]').forEach(x => x.checked = !barHidden(x.dataset.bb)); };
     card.querySelector('[data-x]').onclick = () => close();
   });
 }
@@ -3847,7 +3945,8 @@ function buildReader(){
 async function renderRP(rp){
   const gen = ++rp.gen, sc = rScale, p = rp.p; rp.state = 1;
   try {
-    const pg = await S.docs[p.d].pdf.getPage(p.i+1); if (gen !== rp.gen) return;
+    const sp = strippedFor(p);
+    const pg = sp ? sp.pg : await S.docs[p.d].pdf.getPage(p.i+1); if (gen !== rp.gen) return;
     const { dw, dh } = dims(p);
     const RMAX = isMobile() ? 5e6 : 9e6; let dpr = Math.min(window.devicePixelRatio || 1, 2); const px = dw*sc*dpr*dh*sc*dpr; if (px > RMAX) dpr *= Math.sqrt(RMAX/px);
     const vp = pg.getViewport({ scale:sc*dpr, rotation:rotOf(p) });
@@ -3857,7 +3956,7 @@ async function renderRP(rp){
     rp.el.querySelector('.rc').replaceWith(c);
     const ra = rp.el.querySelector('.ra'); ra.width = c.width; ra.height = c.height;
     const k = c.width / dw, ctx = ra.getContext('2d');
-    for (const a of A(p)) drawAnnot(ctx, a, k);
+    for (const a of A(p)) drawAnnot(ctx, a, k, !!(sp && sp.ok.has(a)));
     const tl = rp.el.querySelector('.textLayer'); tl.innerHTML = '';
     tl.style.setProperty('--scale-factor', sc);
     const tc = await pg.getTextContent(); if (gen !== rp.gen) return;
