@@ -103,6 +103,9 @@ select{background:var(--panel2);color:var(--text);border:1px solid var(--line2);
 
 /* ---------- Barre fixe (disposition « Barre », par défaut sur ordinateur) : une seule ligne fine sous l'en-tête ---------- */
 #fixbar{display:none}
+.blbl{display:none}
+#rScanP{display:none}
+@media (min-width:761px){ .has-scanp [data-layout=barre] #rScanP,[data-layout=barre].has-scanp #rScanP{display:inline-flex} }
 .barbtns{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px;margin-top:6px}
 .bchk{display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;padding:3px 0}
 .bchk input{accent-color:var(--accent);width:16px;height:16px}
@@ -113,6 +116,9 @@ select{background:var(--panel2);color:var(--text);border:1px solid var(--line2);
   [data-layout=barre] #fixbar .sep{height:18px;margin:0 6px}
   [data-layout=barre] #fixbar .btn{height:calc(30px*var(--uiz));padding:0 12px;font-size:13px}
   [data-layout=barre] #fixbar #pagebar{margin-left:auto}
+  [data-layout=barre] #fixbar .lbtn{width:auto;padding:0 10px 0 8px;gap:6px;font-size:13px;font-weight:600;flex-direction:row;white-space:nowrap}
+  [data-layout=barre] #fixbar .lbtn:not(.hidden){display:inline-flex;align-items:center}
+  [data-layout=barre] #fixbar .lbtn .blbl{display:inline}
   [data-layout=barre] #fixbar #rbar #editBtn{margin-left:8px}
   [data-layout=barre] #props{top:calc(42px*var(--uiz) + 10px)}
   [data-layout=barre] #stageIn{padding:24px 32px 32px}
@@ -337,7 +343,7 @@ html:not(.has-tabs) #undo,html:not(.has-tabs) #redo,html:not(.has-tabs) #redo+.h
 [data-density=compact] .szi{height:24px;width:40px;font-size:12px}
 .reading #stage,.reading #tools,.reading #props,.reading #pagebar{display:none!important}
 html:not(.reading) #reader,html:not(.reading) #rbar{display:none!important}
-.reading .thumb .acts,.reading .addpage,.reading .selbar,.reading #undo,.reading #redo{display:none!important}
+@media (max-width:760px){ .reading .thumb .acts,.reading .addpage,.reading .selbar,.reading #undo,.reading #redo{display:none!important} }
 #reader{flex:1;overflow:auto;position:relative;min-height:0}
 #reader::-webkit-scrollbar{width:10px;height:10px}
 #reader::-webkit-scrollbar-thumb{background:var(--line2);border-radius:8px}
@@ -370,11 +376,11 @@ html:not(.reading) #reader,html:not(.reading) #rbar{display:none!important}
 .prt .pvh{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)}
 .prt .pvh b{color:var(--text)}
 .prt .pvs{flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;align-items:center;gap:16px}
-.prt .sheet{width:min(100%,560px);background:#fff;box-shadow:0 4px 18px var(--shade);display:grid;gap:3%;padding:3%;flex:none}
-.prt .cell{position:relative;min-width:0;min-height:0;overflow:hidden}
-.prt .cell .pimg{position:absolute;inset:0;width:100%;height:100%}
-.prt .cell .pimg canvas{display:block;width:100%;height:100%;object-fit:contain}
-.prt .cell .pimg.act{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%)}
+.prt .sheet{width:min(100%,560px);background:#fff;box-shadow:0 4px 18px var(--shade);position:relative;flex:none;overflow:hidden}
+.prt .cell{position:absolute;overflow:hidden}
+.prt .cell .pimg{position:absolute}
+.prt .cell .pimg.bd{outline:1px solid #555}
+.prt .cell .pimg canvas{display:block;width:100%;height:100%}
 .prt .cell .pimg.act canvas{object-fit:fill}
 .prt .ps{width:350px;flex:none;display:flex;flex-direction:column;border-left:1px solid var(--line);min-height:0}
 .prt .psc{flex:1;overflow:auto;padding:16px 18px 10px;min-height:0}
@@ -686,8 +692,9 @@ html:not(.reading) #reader,html:not(.reading) #rbar{display:none!important}
       <button class="ibtn" id="rzFit" data-ic="fit" title="Ajuster à la largeur (0)"></button>
       <div class="sep"></div>
       <button class="ibtn" id="rFind" data-ic="search" title="Rechercher dans le document (Ctrl+F)"></button>
-      <button class="ibtn" id="rPrint" data-ic="print" title="Imprimer (Ctrl+P)"></button>
-      <button class="ibtn hidden" id="rScan" data-ic="scanner" title="Numériser depuis une imprimante ou un scanner"></button>
+      <button class="ibtn lbtn" id="rPrint" data-ic="print" title="Imprimer (Ctrl+P)"><span class="blbl">Imprimer</span></button>
+      <button class="ibtn lbtn hidden" id="rScan" data-ic="scanner" title="Numériser depuis une imprimante ou un scanner"><span class="blbl">Numériser</span></button>
+      <button class="ibtn lbtn" id="rScanP" data-ic="phone" title="Scanner un document avec le téléphone"><span class="blbl">Scanner</span></button>
       <div class="sep"></div>
       <button class="ibtn" id="rSign" data-ic="sign" title="Signer le document"></button>
       <button class="ibtn m-only" id="rMore" data-ic="more" title="Plus d’options"></button>
@@ -1425,13 +1432,13 @@ function renderThumbs(){
       if (a === 'dup'){ goto(idx); dupPage(); }
     });
     t.onclick = e => {
-      if (MODE === 'read'){ goto(idx); return; }
+      if (MODE === 'read' && (isMobile() || !(e.ctrlKey || e.metaKey || e.shiftKey))){ if (S.psel.size){ S.psel.clear(); renderThumbs(); } goto(idx); return; }
       if (e.ctrlKey || e.metaKey){ if (!S.psel.size) S.psel.add(cur().id); S.psel.has(p.id) ? S.psel.delete(p.id) : S.psel.add(p.id); renderThumbs(); return; }
       if (e.shiftKey){ const a = Math.min(S.cur, idx), b2 = Math.max(S.cur, idx); S.psel = new Set(S.pages.slice(a, b2+1).map(q => q.id)); renderThumbs(); return; }
       if (S.psel.size){ S.psel.clear(); renderThumbs(); }
       goto(idx);
     };
-    t.ondragstart = e => { if (MODE === 'read'){ e.preventDefault(); return; } dragIdx = idx; e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain', String(idx)); }catch{} };
+    t.ondragstart = e => { if (MODE === 'read' && isMobile()){ e.preventDefault(); return; } dragIdx = idx; e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain', String(idx)); }catch{} };
     t.ondragend = () => { dragIdx = null; clearDrop(); };
     t.ondragover = e => { if (dragIdx===null) return; e.preventDefault(); clearDrop(); const r=t.getBoundingClientRect(); const after = isMobile() ? e.clientX>r.left+r.width/2 : e.clientY>r.top+r.height/2; t.classList.add(after?'dropA':'dropB'); };
     t.ondrop = e => { if (dragIdx===null) return; e.preventDefault(); e.stopPropagation(); const after=t.classList.contains('dropA'); clearDrop(); let to = idx + (after?1:0); movePage(dragIdx, to); dragIdx=null; };
@@ -1448,6 +1455,8 @@ function renderThumbs(){
   }
   const add = document.createElement('button'); add.className='addpage'; add.title = 'Ajouter une page vierge à la fin'; add.innerHTML = ic('blank') + 'Page vierge';
   add.onclick = () => addBlank(true); side.appendChild(add);
+  const addF = document.createElement('button'); addF.className='addpage'; addF.title = 'Ajouter des pages d’un autre fichier (PDF, image, Word…) après la page actuelle'; addF.innerHTML = ic('pageadd') + 'Ajouter un fichier';
+  addF.onclick = () => { importMode = 'after'; $('#fAdd').click(); }; side.appendChild(addF);
   (async () => { for (const p of S.pages){ const c = document.querySelector(`.thumb[data-id="${p.id}"] canvas`); if (c) await paintThumb(p,c); } })();
   const curT = side.querySelector('.thumb.cur'); curT && curT.scrollIntoView({ block:'nearest', inline:'nearest' });
 }
@@ -3803,8 +3812,8 @@ if (!store.get('pyramid-barre')){ if (SET.layout === 'classique') SET.layout = '
 const BARBTN = [
   ['find', '#rFind', '🔍 Rechercher (lecture)', true],
   ['print', '#rPrint', '🖨️ Imprimer', true],
-  ['scanr', '#rScan,#dscanBtn', '🖨️ Numériser avec l’imprimante', false],
-  ['scanp', '#scanBtn', '📱 Scanner avec le téléphone', false],
+  ['scanr', '#rScan,#dscanBtn', '🖨️ Numériser avec l’imprimante', true],
+  ['scanp', '#scanBtn,#rScanP', '📱 Scanner avec le téléphone', true],
   ['sign', '#rSign', '✒️ Signer', true],
   ['rfit', '#rzFit,#zFit', '↔️ Ajuster à l’écran', false],
   ['select', '[data-tool=select]', '👆 Sélectionner / déplacer', true],
@@ -4051,27 +4060,65 @@ function setMode(m){
     toast(TOUCHUI ? '🔎 Analyse du texte… touche une ligne pour la modifier' : '🔎 Analyse du texte… survole un texte puis clique pour le modifier');
   }
 }
-async function pageImage(p, K){
-  const pg = await S.docs[p.d].pdf.getPage(p.i+1), vp = pg.getViewport({ scale:K, rotation:rotOf(p) });
+async function pageImage(p, K, noAnn){
+  const sp = strippedFor(p);
+  const pg = sp ? sp.pg : await S.docs[p.d].pdf.getPage(p.i+1), vp = pg.getViewport({ scale:K, rotation:rotOf(p) });
   const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
   const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,c.width,c.height);
   await pg.render({ canvasContext:ctx, viewport:vp }).promise;
-  for (const a of annList(p)){ await prepAnnot(a); drawAnnot(ctx, a, K, false); }
+  for (const a of annList(p)){
+    if (noAnn && !(a.t === 'tedit' || a.t === 'wo' || (a.t === 'img' && a.oimg))) continue; // « document seul » : on garde les modifications du texte, pas les annotations
+    await prepAnnot(a); drawAnnot(ctx, a, K, !!(sp && sp.ok.has(a)));
+  }
   return c;
 }
 const PAPER = { A4:[210,297], A3:[297,420], A5:[148,210], Letter:[215.9,279.4], Legal:[215.9,355.6] };
-const PRINT_DEF = { copies:1, collate:true, range:'all', custom:'', color:'color', quality:300, orient:'auto', duplex:'simplex', per:1, fit:'fit', paper:'A4', printer:'' };
+const PRINT_DEF = { copies:1, collate:true, range:'all', custom:'', color:'color', quality:300, orient:'auto', duplex:'simplex', per:1, fit:'fit', scale:100, paper:'A4', printer:'', rotate:true, center:true, order:'h', border:false, ann:'all', reverse:false };
 let PRINT = { ...PRINT_DEF };
 try { Object.assign(PRINT, JSON.parse(store.get('pyramid-print') || '{}'), { copies:1, range:'all', custom:'' }); } catch {}
 function printPages(){
-  if (PRINT.range === 'cur') return [S.cur];
-  if (PRINT.range === 'custom') return parseRange(PRINT.custom, S.pages.length);
-  return S.pages.map((_, i) => i);
+  let idx;
+  if (PRINT.range === 'cur') idx = [S.cur];
+  else if (PRINT.range === 'custom') idx = parseRange(PRINT.custom, S.pages.length);
+  else idx = S.pages.map((_, i) => i);
+  if (!idx) return null;
+  if (PRINT.range === 'odd') idx = idx.filter(i => i % 2 === 0);
+  if (PRINT.range === 'even') idx = idx.filter(i => i % 2 === 1);
+  if (PRINT.reverse) idx = idx.slice().reverse();
+  return idx.length ? idx : null;
 }
+const PER_GRID = { 1:[1,1], 2:[1,2], 4:[2,2], 6:[2,3], 9:[3,3], 16:[4,4] };
 function sheetOrient(idx){
   if (PRINT.orient !== 'auto') return PRINT.orient;
   const land = idx.filter(i => { const { dw, dh } = dims(S.pages[i]); return dw > dh; }).length;
-  return (PRINT.per === 2 ? land <= idx.length/2 : land > idx.length/2) ? 'landscape' : 'portrait';
+  return ((PRINT.per === 2 || PRINT.per === 6) ? land <= idx.length/2 : land > idx.length/2) ? 'landscape' : 'portrait';
+}
+/* Mise en page comme Acrobat : tout en millimètres, la même pour l'aperçu et l'impression.
+   Taille : ajuster / réduire les pages trop grandes / taille réelle / personnalisée (%) ; plusieurs pages par feuille
+   (ordre horizontal ou vertical, bordure) ; rotation automatique d'une page couchée sur une feuille debout ; centrage. */
+function printLayout(idx){
+  const per = PER_GRID[PRINT.per] ? +PRINT.per : 1, ori = sheetOrient(idx), land = ori === 'landscape';
+  const [pw, ph] = PAPER[PRINT.paper] || PAPER.A4, W = land ? ph : pw, H = land ? pw : ph;
+  let [cols, rows] = PER_GRID[per]; if (land) [cols, rows] = [rows, cols];
+  const full = per === 1 && PRINT.fit === 'actual';
+  const pad = full ? 0 : 5, gap = per === 1 ? 0 : 4;
+  const cw = (W - 2*pad - (cols - 1)*gap)/cols, ch = (H - 2*pad - (rows - 1)*gap)/rows;
+  const sheets = [];
+  for (let s0 = 0; s0 < idx.length; s0 += per){
+    const items = [];
+    idx.slice(s0, s0 + per).forEach((i, k) => {
+      const c = PRINT.order === 'v' ? Math.floor(k / rows) : k % cols, r = PRINT.order === 'v' ? k % rows : Math.floor(k / cols);
+      const { dw, dh } = dims(S.pages[i]); let w = dw*25.4/72, h = dh*25.4/72;
+      const rot = PRINT.rotate && per === 1 && PRINT.fit !== 'actual' && (w > h) !== (cw > ch);
+      const ew = rot ? h : w, eh = rot ? w : h, fit = Math.min(cw/ew, ch/eh);
+      const sc = PRINT.fit === 'actual' ? 1 : PRINT.fit === 'shrink' ? Math.min(1, fit) : PRINT.fit === 'custom' ? Math.max(0.1, Math.min(4, (+PRINT.scale || 100)/100)) : fit;
+      const x0 = pad + c*(cw + gap), y0 = pad + r*(ch + gap), bw = ew*sc, bh = eh*sc;
+      const cx = PRINT.center || per > 1 ? x0 + cw/2 : x0 + bw/2, cy = PRINT.center || per > 1 ? y0 + ch/2 : y0 + bh/2;
+      items.push({ i, cx, cy, w: w*sc, h: h*sc, rot, clip:[x0, y0, cw, ch] });
+    });
+    sheets.push(items);
+  }
+  return { W, H, land, sheets, border: !!PRINT.border && per > 1 };
 }
 async function printDoc(){
   if (window.native && window.native.printPdf){
@@ -4097,16 +4144,23 @@ async function printDoc(){
       <select class="field" data-printer>${printers.length ? printers.map(p => `<option value="${esc(p.name)}"${p.name===PRINT.printer?' selected':''}>${esc(p.displayName || p.name)}${p.isDefault?' (par défaut)':''}</option>`).join('') : '<option value="">Imprimante par défaut</option>'}</select>
       <div class="prow"><div><span class="lbl">Copies</span><div class="szc"><button class="chip" data-cp="-1">−</button><input class="szi" data-copies type="number" min="1" max="99" value="${PRINT.copies}"><button class="chip" data-cp="1">+</button></div></div>
         <label class="opt" style="margin-top:20px;flex:1"><input type="checkbox" data-collate ${PRINT.collate?'checked':''}> Assembler</label></div>
-      <span class="lbl">Pages</span>${seg('range',[['all','Toutes'],['cur','Actuelle'],['custom','Choisir']])}
+      <span class="lbl">Pages</span>${seg('range',[['all','Toutes'],['cur','Actuelle'],['custom','Choisir'],['odd','Impaires'],['even','Paires']])}
       <input class="field" data-custom placeholder="ex. 1-3, 5" value="${esc(PRINT.custom)}" style="margin-top:6px;height:34px;${PRINT.range==='custom'?'':'display:none'}">
-      <span class="lbl">Couleur</span>${seg('color',[['color','Couleur'],['gray','Noir et blanc']])}
-      <span class="lbl">Qualité</span>${seg('quality',[[100,'Brouillon'],[150,'Normale'],[300,'Haute']])}
-      <span class="lbl">Format du papier</span>${seg('paper',[['A4','A4'],['A3','A3'],['A5','A5'],['Letter','Lettre']])}
+      <label class="opt"><input type="checkbox" data-pc="reverse" ${PRINT.reverse?'checked':''}> Ordre inverse</label>
+      <span class="lbl">Taille et gestion des pages</span>${seg('fit',[['fit','Ajuster'],['shrink','Réduire'],['actual','Réelle'],['custom','Autre %']])}<div class="note" style="margin-top:4px">${'Ajuster : la page remplit la feuille · Réduire : seules les pages trop grandes sont réduites · Réelle : 100 % · Autre : échelle au choix'}</div>
+      <div class="szc" data-scalebox style="margin-top:6px;${PRINT.fit==='custom'?'':'display:none'}"><button class="chip" data-sc="-5">−</button><input class="szi" data-scale type="number" min="10" max="400" value="${PRINT.scale}"> %<button class="chip" data-sc="5">+</button></div>
+      <label class="opt"><input type="checkbox" data-pc="rotate" ${PRINT.rotate?'checked':''}> Rotation automatique (page en largeur sur feuille en hauteur)</label>
+      <label class="opt"><input type="checkbox" data-pc="center" ${PRINT.center?'checked':''}> Centrer sur la feuille</label>
+      <span class="lbl">Pages par feuille</span>${seg('per',[[1,'1'],[2,'2'],[4,'4'],[6,'6'],[9,'9'],[16,'16']])}
+      <div data-multi style="${PRINT.per>1?'':'display:none'}">${seg('order',[['h','Ordre horizontal'],['v','Ordre vertical']])}
+      <label class="opt"><input type="checkbox" data-pc="border" ${PRINT.border?'checked':''}> Bordure autour de chaque page</label></div>
       <span class="lbl">Orientation</span>${seg('orient',[['auto','Auto'],['portrait','Portrait'],['landscape','Paysage']])}
-      <span class="lbl">Pages par feuille</span>${seg('per',[[1,'1'],[2,'2'],[4,'4']])}
-      <span class="lbl">Taille</span>${seg('fit',[['fit','Ajuster à la feuille'],['actual','Taille réelle']])}
+      <span class="lbl">Format du papier</span>${seg('paper',[['A4','A4'],['A3','A3'],['A5','A5'],['Letter','Lettre'],['Legal','Légal']])}
+      <span class="lbl">Imprimer</span>${seg('ann',[['all','Document et annotations'],['doc','Document seul']])}
+      <span class="lbl">Couleur</span>${seg('color',[['color','Couleur'],['gray','Noir et blanc']])}
+      <span class="lbl">Qualité</span>${seg('quality',[[150,'Normale'],[300,'Haute'],[600,'Très haute']])}
       <span class="lbl">Recto verso</span>${seg('duplex',[['simplex','Non'],['longEdge','Bord long'],['shortEdge','Bord court']])}
-      </div><div class="psf"><button class="btn ghost" data-x>Annuler</button><button class="btn primary" data-ok data-ic="print">Imprimer</button></div>
+      </div><div class="psf"><button class="btn ghost" data-sys title="Ouvrir la fenêtre d’impression de Windows (préférences du pilote : bac, type de papier, agrafage…)">Propriétés…</button><span style="flex:1"></span><button class="btn ghost" data-x>Annuler</button><button class="btn primary" data-ok data-ic="print">Imprimer</button></div>
     </div></div>`,
   (card, close) => {
     card.classList.add('prtcard');
@@ -4123,21 +4177,20 @@ async function printDoc(){
     const draw = async () => {
       const idx = printPages();
       if (!idx){ sheetsEl.innerHTML = '<div class="note" style="padding:20px">Plage de pages invalide</div>'; info.textContent = ''; return; }
-      const per = +PRINT.per, ori = sheetOrient(idx), [pw, ph] = PAPER[PRINT.paper], W = ori === 'landscape' ? ph : pw, H = ori === 'landscape' ? pw : ph;
-      const nSheets = Math.ceil(idx.length / per), shown = Math.min(nSheets, 40);
+      const L = printLayout(idx), { W, H } = L, nSheets = L.sheets.length, shown = Math.min(nSheets, 40);
       info.textContent = `${idx.length} page${idx.length>1?'s':''} · ${nSheets} feuille${nSheets>1?'s':''}${PRINT.duplex !== 'simplex' ? ' (recto verso : ' + Math.ceil(nSheets/2) + ')' : ''} · ${PRINT.copies} copie${PRINT.copies>1?'s':''}`;
-      const cols = per === 4 ? 2 : (per === 2 ? (ori === 'landscape' ? 2 : 1) : 1), rows = per / cols;
       sheetsEl.innerHTML = '';
       sheetsEl.style.filter = PRINT.color === 'gray' ? 'grayscale(1)' : '';
-      for (let s0 = 0; s0 < shown; s0++){
+      const sw = Math.min(sheetsEl.clientWidth - 40, 560), mm = sw / W;
+      for (const items of L.sheets.slice(0, shown)){
         const sh = document.createElement('div'); sh.className = 'sheet'; sh.style.aspectRatio = `${W}/${H}`;
-        sh.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`; sh.style.gridTemplateRows = `repeat(${rows},minmax(0,1fr))`; if (per === 1) sh.style.padding = '0';
-        const cssW = Math.min(sheetsEl.clientWidth - 40, 560) / cols;
-        for (const i of idx.slice(s0*per, s0*per + per)){
-          const cell = document.createElement('div'); cell.className = 'cell';
-          const im = document.createElement('div'); im.className = 'pimg';
-          if (PRINT.fit === 'actual' && per === 1){ const { dw, dh } = dims(S.pages[i]); im.className = 'pimg act'; im.style.width = (dw*25.4/72/W*100) + '%'; im.style.height = (dh*25.4/72/H*100) + '%'; }
-          thumb(i, cssW).then(c => { im.innerHTML = ''; im.appendChild(c); });
+        for (const it of items){
+          const [x0, y0, cw, ch] = it.clip, cell = document.createElement('div'); cell.className = 'cell';
+          Object.assign(cell.style, { left: x0/W*100 + '%', top: y0/H*100 + '%', width: cw/W*100 + '%', height: ch/H*100 + '%' });
+          const im = document.createElement('div'); im.className = 'pimg' + (L.border ? ' bd' : '');
+          Object.assign(im.style, { left: (it.cx - x0)/cw*100 + '%', top: (it.cy - y0)/ch*100 + '%', width: it.w/cw*100 + '%', height: it.h/ch*100 + '%', transform: `translate(-50%,-50%)${it.rot ? ' rotate(90deg)' : ''}` });
+          if (it.rot){ im.style.width = it.w/ch*100*ch/cw + '%'; }
+          thumb(it.i, Math.max(it.w, it.h)*mm).then(c => { im.innerHTML = ''; im.appendChild(c); });
           cell.appendChild(im); sh.appendChild(cell);
         }
         sheetsEl.appendChild(sh);
@@ -4149,8 +4202,15 @@ async function printDoc(){
       const k = sg.dataset.pk; PRINT[k] = (k === 'quality' || k === 'per') ? +b.dataset.v : b.dataset.v;
       sg.querySelectorAll('button').forEach(o => o.classList.toggle('on', o === b));
       if (k === 'range'){ custom.style.display = PRINT.range === 'custom' ? '' : 'none'; if (PRINT.range === 'custom') custom.focus(); }
+      card.querySelector('[data-scalebox]').style.display = PRINT.fit === 'custom' ? '' : 'none';
+      card.querySelector('[data-multi]').style.display = PRINT.per > 1 ? '' : 'none';
       redraw();
     }));
+    card.querySelectorAll('[data-pc]').forEach(cb => cb.onchange = () => { PRINT[cb.dataset.pc] = cb.checked; redraw(); });
+    const scaleIn = card.querySelector('[data-scale]');
+    const setScale = v => { PRINT.scale = Math.max(10, Math.min(400, Math.round(+v || 100))); scaleIn.value = PRINT.scale; redraw(); };
+    scaleIn.onchange = () => setScale(scaleIn.value); scaleIn.onkeydown = e => e.stopPropagation();
+    card.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => setScale(PRINT.scale + (+b.dataset.sc)));
     custom.oninput = () => { PRINT.custom = custom.value; redraw(); };
     custom.onkeydown = e => e.stopPropagation();
     const setCopies = v => { PRINT.copies = Math.max(1, Math.min(99, v|0 || 1)); copies.value = PRINT.copies; redraw(); };
@@ -4159,26 +4219,39 @@ async function printDoc(){
     card.querySelector('[data-collate]').onchange = e => { PRINT.collate = e.target.checked; };
     card.querySelector('[data-printer]').onchange = e => { PRINT.printer = e.target.value; };
     card.querySelector('[data-x]').onclick = () => close();
-    card.querySelector('[data-ok]').onclick = async () => {
+    const go = async sys => {
       const idx = printPages(); if (!idx) return toast('⚠️ Plage de pages invalide');
       store.set('pyramid-print', JSON.stringify(PRINT));
       close();
       const jid = 'print' + Date.now(), jt = 'Impression' + (S.name ? ' · ' + S.name : '');
       jobSet(jid, { icon: 'print', title: jt, txt: 'Préparation des pages…', pct: 0 });
       try {
-        const K = PRINT.quality/72, pages = [];
-        for (const [n, i] of idx.entries()){
-          jobSet(jid, { txt: `Préparation de la page ${n + 1} / ${idx.length}…`, pct: Math.round(n / idx.length * 85) });
-          const c = await pageImage(S.pages[i], K);
-          if (PRINT.color === 'gray'){ const g = document.createElement('canvas'); g.width = c.width; g.height = c.height; const gx = g.getContext('2d'); gx.filter = 'grayscale(1)'; gx.drawImage(c, 0, 0); pages.push({ src:g.toDataURL('image/jpeg', 0.9), w:dims(S.pages[i]).dw, h:dims(S.pages[i]).dh }); }
-          else pages.push({ src:c.toDataURL('image/jpeg', 0.92), w:dims(S.pages[i]).dw, h:dims(S.pages[i]).dh });
+        const L = printLayout(idx), srcs = new Map(), sheets = [];
+        let n = 0;
+        for (const items of L.sheets){
+          const row = [];
+          for (const it of items){
+            if (!srcs.has(it.i)){
+              jobSet(jid, { txt: `Préparation de la page ${++n} / ${idx.length}…`, pct: Math.round(n / idx.length * 85) });
+              /* résolution réelle à l'impression (taille imprimée × qualité choisie), plafonnée pour la mémoire */
+              const { dw } = dims(S.pages[it.i]), K = Math.min(PRINT.quality/72 * Math.max(0.25, it.w/(dw*25.4/72)), 12, 9000/Math.max(dw, 1));
+              const c = await pageImage(S.pages[it.i], K, PRINT.ann === 'doc');
+              let out = c;
+              if (PRINT.color === 'gray'){ out = document.createElement('canvas'); out.width = c.width; out.height = c.height; const gx = out.getContext('2d'); gx.filter = 'grayscale(1)'; gx.drawImage(c, 0, 0); }
+              srcs.set(it.i, out.toDataURL('image/jpeg', 0.92));
+            }
+            row.push({ src: srcs.get(it.i), cx: it.cx, cy: it.cy, w: it.w, h: it.h, rot: it.rot, clip: it.clip });
+          }
+          sheets.push(row);
         }
-        jobSet(jid, { txt: `Envoi à l’imprimante${PRINT.printer ? ' ' + PRINT.printer : ''}…`, pct: null });
-        const r = await window.native.print(pages, { deviceName:PRINT.printer, copies:PRINT.copies, collate:PRINT.collate, color:PRINT.color === 'color', dpi:PRINT.quality, landscape:sheetOrient(idx) === 'landscape', duplexMode:PRINT.duplex, per:PRINT.per, fit:PRINT.fit, paper:PRINT.paper });
+        jobSet(jid, { txt: sys ? 'Ouverture de la fenêtre d’impression de Windows…' : `Envoi à l’imprimante${PRINT.printer ? ' ' + PRINT.printer : ''}…`, pct: null });
+        const r = await window.native.print(sheets, { layout:true, W:L.W, H:L.H, border:L.border, deviceName:PRINT.printer, copies:PRINT.copies, collate:PRINT.collate, color:PRINT.color === 'color', landscape:L.land, duplexMode:PRINT.duplex, paper:PRINT.paper, dialog:!!sys });
         if (r && r.ok) jobSet(jid, { state: 'ok', txt: `${idx.length} page${idx.length > 1 ? 's' : ''} envoyée${idx.length > 1 ? 's' : ''} à l’imprimante` });
         else jobSet(jid, { state: 'err', txt: 'Impression annulée ou impossible' + (r && r.err ? ' (' + r.err + ')' : '') });
       } catch(e){ console.error(e); jobSet(jid, { state: 'err', txt: 'Impression impossible' }); }
     };
+    card.querySelector('[data-ok]').onclick = () => go(false);
+    card.querySelector('[data-sys]').onclick = () => go(true);
     draw();
   });
 }
@@ -4785,6 +4858,7 @@ async function openScanner(){
 if (window.native && window.native.scanStart){
   $('#scanBtn').classList.remove('hidden');
   $('#scanBtn').onclick = openScanner;
+  $('#rScanP').onclick = openScanner; document.documentElement.classList.add('has-scanp');
   window.native.onScan(async ev => {
     const pj = o => jobSet('phone', Object.assign({ icon: 'phone', title: 'Scan du téléphone', open: openScanner }, o));
     if (ev.type === 'phone'){ scanStatus('📱 Téléphone connecté', true); pj({ state: 'run', txt: 'Téléphone connecté : en attente des pages…', pct: null }); }

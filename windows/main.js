@@ -109,9 +109,48 @@ ipcMain.handle('printers', async e => {
   try { return (await win.webContents.getPrintersAsync()).map(p => ({ name: p.name, displayName: p.displayName || p.name, isDefault: !!p.isDefault })); } catch { return []; }
 });
 const PAPER_MM = { A4: [210, 297], A3: [297, 420], A5: [148, 210], Letter: [215.9, 279.4], Legal: [215.9, 355.6] };
+/* Mise en page calculée par la fenêtre (printLayout, comme Acrobat) : feuilles de W × H mm, chaque page placée en mm
+   (centre cx/cy, taille w/h, rotation 90°, zone de découpe clip). Même calcul pour l'aperçu et l'impression. */
+function layoutHtml(sheets, o){
+  const num = v => (Number.isFinite(+v) ? +v : 0).toFixed(2);
+  const paper = PAPER_MM[o.paper] ? o.paper : 'A4', land = !!o.landscape;
+  const W = Math.max(50, Math.min(500, +o.W || 210)), H = Math.max(50, Math.min(500, +o.H || 297));
+  let body = '';
+  for (const sh of sheets){
+    if (!Array.isArray(sh)) continue;
+    body += '<div class="s">' + sh.filter(p => p && /^data:image\/(jpeg|png);base64,/.test(p.src)).map(p => {
+      const [x0, y0, cw, ch] = Array.isArray(p.clip) ? p.clip : [0, 0, W, H];
+      return `<div class="c" style="left:${num(x0)}mm;top:${num(y0)}mm;width:${num(cw)}mm;height:${num(ch)}mm">` +
+        `<img src="${p.src}" style="left:${num(p.cx - x0)}mm;top:${num(p.cy - y0)}mm;width:${num(p.w)}mm;height:${num(p.h)}mm;transform:translate(-50%,-50%)${p.rot ? ' rotate(90deg)' : ''}${o.border ? ';outline:0.25mm solid #000' : ''}"></div>`;
+    }).join('') + '</div>';
+  }
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:${paper} ${land ? 'landscape' : 'portrait'};margin:0}
+html,body{margin:0;padding:0;background:#fff}
+.s{position:relative;width:${num(W)}mm;height:${num(H - 0.6)}mm;overflow:hidden;page-break-after:always;break-after:page}
+.s:last-child{page-break-after:auto;break-after:auto}
+.c{position:absolute;overflow:hidden}
+.c img{position:absolute;display:block;object-fit:fill${o.color === false ? ';filter:grayscale(1)' : ''}}</style></head><body>${body}</body></html>`;
+}
 ipcMain.handle('print', async (e, pages, o) => {
   if (!fromApp(e) || !Array.isArray(pages)) return { ok: false };
   o = o || {};
+  if (o.layout){
+    if (!pages.some(sh => Array.isArray(sh) && sh.length)) return { ok: false, err: 'aucune page' };
+    const paper = PAPER_MM[o.paper] ? o.paper : 'A4', land = !!o.landscape;
+    const f = tmpHtml(layoutHtml(pages, o));
+    const w = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+    try {
+      await w.loadFile(f);
+      const opts = {
+        silent: !o.dialog, printBackground: true, color: o.color !== false, landscape: land, pageSize: paper,
+        margins: { marginType: 'none' }, copies: Math.max(1, Math.min(99, o.copies | 0 || 1)), collate: o.collate !== false,
+        duplexMode: ['simplex', 'shortEdge', 'longEdge'].includes(o.duplexMode) ? o.duplexMode : 'simplex',
+        scaleFactor: 100
+      };
+      if (o.deviceName) opts.deviceName = String(o.deviceName);
+      return await new Promise(res => w.webContents.print(opts, (success, err) => res({ ok: !!success, err: success ? '' : String(err || '') })));
+    } finally { w.destroy(); fs.promises.unlink(f).catch(() => {}); }
+  }
   const paper = PAPER_MM[o.paper] ? o.paper : 'A4', land = !!o.landscape;
   const [pw, ph] = PAPER_MM[paper], W = land ? ph : pw, H = land ? pw : ph;
   const per = [1, 2, 4].includes(o.per) ? o.per : 1, actual = o.fit === 'actual' && per === 1;
