@@ -403,8 +403,10 @@ html:not(.reading) #reader,html:not(.reading) #rbar{display:none!important}
 #paywall li{display:flex;gap:10px;align-items:center;font-size:15px}
 #paywall li svg{width:18px;height:18px;flex:none;color:var(--accent)}
 #paywall .pw-offer{width:100%;border:1.5px solid var(--accent);border-radius:16px;padding:16px;background:var(--panel)}
-#paywall .pw-offer b{display:block;font-size:20px}
-#paywall .pw-offer span{color:var(--muted);font-size:14px}
+#paywall .pw-offer b{display:block;font-size:24px;letter-spacing:-.01em}
+#paywall .pw-offer span{display:block;color:var(--muted);font-size:14px}
+#paywall .pw-offer small{display:block;color:var(--faint);font-size:12.5px;margin-top:6px}
+#paywall .pw-offer small:empty{display:none}
 #paywall .pw-buy{width:100%;height:52px;border-radius:14px;font-size:16.5px;font-weight:700;background:var(--accent);color:#fff;border:0}
 #paywall .pw-buy:disabled{opacity:.6}
 #paywall .pw-restore{background:none;border:0;color:var(--accent);font-size:14.5px;font-weight:600;padding:6px}
@@ -768,8 +770,8 @@ html:not(.reading) #reader,html:not(.reading) #rbar{display:none!important}
     <li data-ic2="check">Impression et partage</li>
     <li data-ic2="check">Thèmes et interface personnalisables</li>
   </ul>
-  <div class="pw-offer"><b data-pw-head>14 jours gratuits</b><span data-pw-price>puis 0,99 € par mois · résiliable à tout moment</span></div>
-  <button class="pw-buy" data-pw-buy>Commencer l'essai gratuit</button>
+  <div class="pw-offer"><b data-pw-head>0,99 € par mois</b><span data-pw-price>Abonnement mensuel · résiliable à tout moment</span><small data-pw-trial>14 jours d’essai gratuit, puis 0,99 € par mois</small></div>
+  <button class="pw-buy" data-pw-buy>S’abonner — 0,99 € par mois</button>
   <div class="pw-err" data-pw-err></div>
   <button class="pw-restore" data-pw-restore>Restaurer mes achats</button>
   <p class="pw-legal" data-pw-legal></p>
@@ -4787,9 +4789,11 @@ function subApply(st){
   const price = (st && st.price) || '0,99 €', days = (st && st.trialDays) || 14;
   const trial = !st || st.eligibleTrial !== false;
   const len = `${days} jours`;
-  pw.querySelector('[data-pw-head]').textContent = trial ? `${days} jours gratuits` : 'Abonnement mensuel';
-  pw.querySelector('[data-pw-price]').textContent = trial ? `puis ${price} par mois · résiliable à tout moment` : `${price} par mois · résiliable à tout moment`;
-  pw.querySelector('[data-pw-buy]').textContent = trial ? 'Commencer l’essai gratuit' : `S’abonner — ${price}/mois`;
+  /* Apple 3.1.2(c) : le montant facturé est l'élément de prix le plus visible ; l'essai gratuit reste secondaire */
+  pw.querySelector('[data-pw-head]').textContent = `${price} par mois`;
+  pw.querySelector('[data-pw-price]').textContent = 'Abonnement mensuel · résiliable à tout moment';
+  pw.querySelector('[data-pw-trial]').textContent = trial ? `${len} d’essai gratuit, puis ${price} par mois` : '';
+  pw.querySelector('[data-pw-buy]').textContent = `S’abonner — ${price} par mois`;
   pw.querySelector('[data-pw-legal]').innerHTML = `Abonnement mensuel à renouvellement automatique (${esc(price)} par mois${trial ? ` après ${esc(len)} d’essai gratuit` : ''}). `
     + `Le paiement est débité sur votre compte ${SUB_STORE.acct} ${trial ? 'à la fin de l’essai' : 'à la confirmation de l’achat'}. L’abonnement se renouvelle automatiquement sauf résiliation au moins 24 h avant la fin de la période en cours, `
     + `${SUB_STORE.manage}.<br><a href="${SUB_TERMS}" target="_blank" rel="noopener">Conditions d’utilisation</a> · <a href="${SUB_PRIVACY}" target="_blank" rel="noopener">Confidentialité</a>`;
