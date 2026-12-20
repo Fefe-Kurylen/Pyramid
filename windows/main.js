@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, nativeTheme, Menu, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, nativeTheme, Menu, shell, net, safeStorage } = require('electron');
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
@@ -71,19 +71,32 @@ ipcMain.handle('save', async (e, { name, data }) => {
   return r.filePath;
 });
 // Séparer les pages : plusieurs PDF enregistrés d'un coup dans un dossier choisi (sans écraser un fichier existant)
+/* PYR-017 : la clé privée de l'identité numérique est chiffrée par le système (Windows DPAPI, trousseau macOS) */
+ipcMain.handle('secret-enc', (e, text) => {
+  if (!fromApp(e) || typeof text !== 'string') return null;
+  try { return safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text).toString('base64') : null; } catch { return null; }
+});
+ipcMain.handle('secret-dec', (e, b64) => {
+  if (!fromApp(e) || typeof b64 !== 'string') return null;
+  try { return safeStorage.decryptString(Buffer.from(b64, 'base64')); } catch { return null; }
+});
 ipcMain.handle('save-many', async (e, files) => {
   if (!fromApp(e) || !Array.isArray(files) || !files.length) return null;
   const r = await dialog.showOpenDialog(win, { title: 'Enregistrer les pages séparées dans…', defaultPath: lastDir || app.getPath('documents'), properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Enregistrer ici' });
   if (r.canceled || !r.filePaths || !r.filePaths[0]) return null;
   const dir = r.filePaths[0];
-  for (const f of files.slice(0, 2000)){
-    const base = String(f.name || 'document.pdf').replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '') || 'document.pdf';
-    let out = path.join(dir, base), k = 2;
-    while (fs.existsSync(out)) out = path.join(dir, base.replace(/(\.pdf)?$/i, ` (${k++})$1`));
-    await fs.promises.writeFile(out, Buffer.from(f.data));
+  /* PYR-018 : tous les fichiers sont écrits (plus de limite silencieuse) ; le compte exact revient à l'interface */
+  let written = 0, failed = 0;
+  for (const f of files){
+    try {
+      const base = String(f.name || 'document.pdf').replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '') || 'document.pdf';
+      let out = path.join(dir, base), k = 2;
+      while (fs.existsSync(out)) out = path.join(dir, base.replace(/(\.pdf)?$/i, ` (${k++})$1`));
+      await fs.promises.writeFile(out, Buffer.from(f.data)); written++;
+    } catch { failed++; }
   }
   lastDir = dir;
-  return dir;
+  return { dir, written, failed };
 });
 ipcMain.on('titlebar', (e, o) => {
   if (!win || !fromApp(e) || !o) return;

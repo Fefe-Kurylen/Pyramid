@@ -12,6 +12,8 @@ async def main():
     async with async_playwright() as p:
       b = await p.chromium.launch(); pg = await b.new_page(viewport={'width':1400,'height':900}, accept_downloads=True)
       errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+      # depuis la 1.4.25, ✂️ est masqué par défaut dans la barre fixe : on l'affiche comme le ferait le réglage « Boutons de la barre »
+      await pg.add_init_script("localStorage.setItem('pyramid-settings', JSON.stringify({ hide: [] }))")
       await pg.goto('http://127.0.0.1:8793/index.html?debug'); await pg.wait_for_timeout(800)
       await pg.set_input_files('#fOpen', DOC); await pg.wait_for_timeout(1500)
       n = await pg.evaluate("window.__pyr.S.pages.length")

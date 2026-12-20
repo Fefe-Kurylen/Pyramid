@@ -41,7 +41,13 @@ with sync_playwright() as p:
             check('écran d’abonnement lisible', vis_pw)
             store = 'Google Play' if plat == 'android' else 'Apple'
             check('textes légaux adaptés au magasin', E(f"document.querySelector('[data-pw-legal]').textContent.includes('compte {store}')"), E("document.querySelector('[data-pw-legal]').textContent.slice(0, 160)"))
-            check('prix 0,99 € et 14 jours', E("/0,99 €/.test(document.querySelector('[data-pw-price]').textContent) && /14 jours gratuits/.test(document.querySelector('[data-pw-head]').textContent)"))
+            # Apple 3.1.2(c) : le prix facturé est le titre de l'offre et le bouton ; l'essai est en petit dessous
+            check('prix facturé en titre et sur le bouton', E("/0,99 € par mois/.test(document.querySelector('[data-pw-head]').textContent) && /0,99 €/.test(document.querySelector('[data-pw-buy]').textContent)"))
+            check('essai de 14 jours en texte secondaire', E("(() => { const t = document.querySelector('[data-pw-trial]'), h = document.querySelector('[data-pw-head]'); return /14 jours d’essai gratuit/.test(t.textContent) && parseFloat(getComputedStyle(t).fontSize) < parseFloat(getComputedStyle(h).fontSize); })()"))
+            # PYR-023 : Store injoignable → aucun prix inventé, bouton « Réessayer »
+            E("window.__subCb({ active: false, loaded: false })"); pg.wait_for_timeout(300)
+            check('Store injoignable : pas de prix ni d’essai inventés', E("!/€|essai/i.test(document.querySelector('[data-pw-head]').textContent + document.querySelector('[data-pw-trial]').textContent) && /Réessayer/.test(document.querySelector('[data-pw-buy]').textContent)"))
+            E("window.__subCb(window.__sub)"); pg.wait_for_timeout(300)
             pg.screenshot(path=f'/tmp/mt/{plat}-abonnement.png')
             pg.tap('[data-pw-buy]'); pg.wait_for_timeout(500)
             check('essai démarré → appli accessible', E("!document.querySelector('#paywall').classList.contains('on') && __calls.some(c => c[0] === 'subBuy')"))
