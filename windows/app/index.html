@@ -1229,7 +1229,7 @@ async function renderMain(){
   const px = dw*scale*dpr * dh*scale*dpr; if (px > MAXPX) dpr *= Math.sqrt(MAXPX / px);
   const sp = S.editing ? null : strippedFor(p);
   const pg = sp ? sp.pg : await S.docs[p.d].pdf.getPage(p.i+1);
-  S.stripOk = sp ? sp.ok : null;
+  S.stripOk = sp ? sp.ok : null; S.stripIn = sp ? sp.inp : null;
   if (seq !== renderSeq) return;
   const vp = pg.getViewport({ scale: scale*dpr, rotation: rotOf(p) });
   const off = document.createElement('canvas'); off.width = Math.ceil(vp.width); off.height = Math.ceil(vp.height);
@@ -1384,7 +1384,7 @@ function drawOverlayNow(){
   const ctx = ov.getContext('2d'), k = S.scale*S.dpr;
   ctx.clearRect(0,0,ov.width,ov.height);
   const ed = S.editing && ta.style.display !== 'none' ? S.editing : null;
-  for (const a of A(p)) if (a !== ed) drawAnnot(ctx, a, k, !!(S.stripOk && S.stripOk.has(a)));
+  for (const a of A(p)) if (a !== ed && !(S.stripIn && S.stripIn.has(a))) drawAnnot(ctx, a, k, !!(S.stripOk && S.stripOk.has(a)));
   if (S.tool === 'edit' && S.lines && S.linesFor === lkey(p)){
     const rgb = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim();
     for (const L of S.lines){
@@ -2646,7 +2646,7 @@ async function buildTedit(L, p, lines, hi, quick){
   const cd = (() => { const u = hexArr(col.c), v = hexArr(col.bg); return Math.abs(u[0]-v[0]) + Math.abs(u[1]-v[1]) + Math.abs(u[2]-v[2]); })();
   if (cd < 60){ const v = hexArr(col.bg); col.c = (v[0]*0.3 + v[1]*0.59 + v[2]*0.11) > 140 ? '#000000' : '#ffffff'; }
   const a = { t:'tedit', x:L.x, y:L.y, ang:L.ang, fs:L.fs, ow:L.w, asc:L.asc, desc:L.desc, orig:L.str, txt:L.str, lsp:!!L.lsp,
-    c:col.c, c0:col.c, bg:col.bg, bg0:col.bg, b:fi.bold, i:fi.italic, emb:fi.emb, std:fi.std || null, eqStack:fi.eqStack, eqName:fi.eqName, label:fi.raw, hs:1, ox:0, oy:0 };
+    c:col.c, c0:col.c, bg:col.bg, bg0:col.bg, b:fi.bold, i:fi.italic, b0:fi.bold, i0:fi.italic, fs0:L.fs, emb:fi.emb, std:fi.std || null, eqStack:fi.eqStack, eqName:fi.eqName, label:fi.raw, hs:1, ox:0, oy:0 };
   const co = Math.cos(L.ang), si = Math.sin(L.ang), perp = -L.x*si + L.y*co, start = L.x*co + L.y*si;
   let room = Infinity;
   for (const o of lines){
@@ -2656,6 +2656,7 @@ async function buildTedit(L, p, lines, hi, quick){
   }
   a.room = isFinite(room) ? Math.max(L.w, room) : 0;
   if (rf){ a.eqStack = rf.stack; a.eqName = rf.name; a.b = rf.bold; }
+  a.b0 = a.b; a.i0 = a.i;
   a.fm = okSet && charsOk(a, L.str) && embWorks(a) ? 'emb' : 'eq';
   try { await document.fonts.load(teditFont({ ...a, fm:'eq' }, 10), a.orig); } catch {}
   calcFit(a); measureTedit(a);
@@ -2674,7 +2675,7 @@ async function startTeditInner(L, p, fi, tab, req, pt){
     const col = { c:a.c0, bg:a.bg0, bgArr:hexArr(a.bg0) };
     refineFont(hi, L, lines, col).then(rf => {
       if (!rf || !A(p).includes(a) || a._userFont) return;
-      a.eqStack = rf.stack; a.eqName = rf.name; if (a.fm !== 'emb') a.b = rf.bold;
+      a.eqStack = rf.stack; a.eqName = rf.name; if (a.fm !== 'emb'){ if (a.b === a.b0) a.b0 = rf.bold; a.b = rf.bold; }
       calcFit(a); measureTedit(a); if (S.editing === a) placeTA(); drawOverlay(); if (S.sel === a) syncProps();
     }).catch(() => {});
   }
@@ -3275,7 +3276,65 @@ const RT = (() => {
     [/(helvetica|arial).*(bold.*(oblique|italic)|(oblique|italic).*bold)/, 'Helvetica-BoldOblique'], [/(helvetica|arial).*bold/, 'Helvetica-Bold'], [/(helvetica|arial).*(oblique|italic)/, 'Helvetica-Oblique'],
     [/symbol/, 'Symbol'], [/dingbat/, 'ZapfDingbats'], [/./, 'Helvetica']];
   let winNames = null;
+  /* ---- codage inverse (caractère → code de la police), pour réécrire le texte DANS la police d'origine ---- */
+  const WINX = { 0x20AC:128, 0x201A:130, 0x0192:131, 0x201E:132, 0x2026:133, 0x2020:134, 0x2021:135, 0x02C6:136, 0x2030:137, 0x0160:138, 0x2039:139, 0x0152:140, 0x017D:142,
+    0x2018:145, 0x2019:146, 0x201C:147, 0x201D:148, 0x2022:149, 0x2013:150, 0x2014:151, 0x02DC:152, 0x2122:153, 0x0161:154, 0x203A:155, 0x0153:156, 0x017E:158, 0x0178:159 };
+  const GN = (() => { const m = { space:' ', exclam:'!', quotedbl:'"', numbersign:'#', dollar:'$', percent:'%', ampersand:'&', quotesingle:"'", quoteright:'\u2019', quoteleft:'\u2018',
+    parenleft:'(', parenright:')', asterisk:'*', plus:'+', comma:',', hyphen:'-', period:'.', slash:'/', colon:':', semicolon:';', less:'<', equal:'=', greater:'>', question:'?', at:'@',
+    bracketleft:'[', backslash:'\\', bracketright:']', underscore:'_', braceleft:'{', bar:'|', braceright:'}', endash:'\u2013', emdash:'\u2014', ellipsis:'\u2026', Euro:'\u20AC', euro:'\u20AC',
+    quotedblleft:'\u201C', quotedblright:'\u201D', guillemotleft:'\u00AB', guillemotright:'\u00BB', degree:'\u00B0', nbspace:'\u00A0', section:'\u00A7', oe:'\u0153', OE:'\u0152' };
+    ['zero','one','two','three','four','five','six','seven','eight','nine'].forEach((n, i) => m[n] = String(i));
+    for (const [L, accs] of [['a','grave acute circumflex dieresis'], ['e','grave acute circumflex dieresis'], ['i','grave acute circumflex dieresis'], ['o','grave acute circumflex dieresis'], ['u','grave acute circumflex dieresis'], ['c','cedilla'], ['y','dieresis']])
+      for (const ac of accs.split(' ')){ const comb = { grave:'\u0300', acute:'\u0301', circumflex:'\u0302', dieresis:'\u0308', cedilla:'\u0327' }[ac];
+        m[L + ac] = (L + comb).normalize('NFC'); m[L.toUpperCase() + ac] = (L.toUpperCase() + comb).normalize('NFC'); }
+    return m; })();
+  const gname = n => GN[n] || (/^[A-Za-z]$/.test(n) ? n : /^uni([0-9A-F]{4})$/.test(n) ? String.fromCharCode(parseInt(n.slice(3), 16)) : null);
+  function cmapRev(txt){
+    const rev = new Map(), hx = h => { const u = new Uint8Array(h.length/2); for (let k = 0; k < u.length; k++) u[k] = parseInt(h.substr(k*2, 2), 16); return u; };
+    const u16 = h => { let t = ''; for (let k = 0; k + 4 <= h.length; k += 4) t += String.fromCharCode(parseInt(h.substr(k, 4), 16)); return t; };
+    const add = (uni, code) => { if (uni && !rev.has(uni)) rev.set(uni, code); };
+    for (const blk of txt.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))
+      for (const m of blk[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) add(u16(m[2]), hx(m[1]));
+    for (const blk of txt.matchAll(/beginbfrange([\s\S]*?)endbfrange/g))
+      for (const m of blk[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(<[0-9a-fA-F]+>|\[[^\]]*\])/g)){
+        const lo = parseInt(m[1], 16), hi = parseInt(m[2], 16), nb = m[1].length/2; if (hi - lo > 4096) continue;
+        const code = c => { const u = new Uint8Array(nb); for (let k = nb - 1, v = c; k >= 0; k--, v >>= 8) u[k] = v & 255; return u; };
+        if (m[3][0] === '['){ [...m[3].matchAll(/<([0-9a-fA-F]+)>/g)].forEach((d, j) => add(u16(d[1]), code(lo + j))); }
+        else { const d = m[3].slice(1, -1); const base = parseInt(d.slice(-4), 16), pre = u16(d.slice(0, -4)); for (let c = lo; c <= hi; c++) add(pre + String.fromCharCode(base + c - lo), code(c)); }
+      }
+    return rev;
+  }
+  function revFor(ctx, fd, simple){
+    const { PDFName, PDFDict, PDFArray, PDFRawStream } = PDFLib, L = o => o && ctx.lookup(o);
+    const tu = L(fd.get(PDFName.of('ToUnicode')));
+    if (tu instanceof PDFRawStream){ try { return { rev: cmapRev(new TextDecoder('latin1').decode(PDFLib.decodePDFRawStream(tu).decode())), tu:true }; } catch {} }
+    if (!simple) return null;
+    const rev = new Map(), set = (ch, c) => rev.set(ch, Uint8Array.of(c));
+    for (let c = 32; c < 127; c++) set(String.fromCharCode(c), c);
+    for (let c = 160; c < 256; c++) set(String.fromCharCode(c), c);
+    for (const u in WINX) set(String.fromCharCode(+u), WINX[u]);
+    const enc = L(fd.get(PDFName.of('Encoding')));
+    if (enc instanceof PDFDict){
+      const df = L(enc.get(PDFName.of('Differences')));
+      if (df instanceof PDFArray){ let c = 0;
+        for (const o of df.asArray().map(L)){
+          if (o instanceof PDFName){ for (const [k, v] of rev) if (v[0] === c) rev.delete(k); const ch = gname(o.decodeText()); if (ch) set(ch, c); c++; }
+          else c = o && o.asNumber ? o.asNumber() : c;
+        } }
+    } else if (enc instanceof PDFName && !/WinAnsi/.test(enc.decodeText())) return null;
+    return { rev, tu:false };
+  }
   function fontOf(ctx, res, name){
+    const f = fontOf0(ctx, res, name); if (!f) return f;
+    try {
+      const { PDFName, PDFDict } = PDFLib, fonts = res && ctx.lookup(res.get(PDFName.of('Font')));
+      const fd = fonts instanceof PDFDict ? ctx.lookup(fonts.get(PDFName.of(name))) : null;
+      const base = fd && fd.get(PDFName.of('BaseFont')); f.subset = !!(base && /^\/?[A-Z]{6}\+/.test(String(base)));
+      f.r = fd ? revFor(ctx, fd, f.bytes === 1) : null;
+    } catch { f.r = null; }
+    return f;
+  }
+  function fontOf0(ctx, res, name){
     const { PDFName, PDFDict, PDFArray } = PDFLib;
     const L = o => o && ctx.lookup(o);
     const num = o => { o = L(o); return o && typeof o.asNumber === 'function' ? o.asNumber() : NaN; };
@@ -3378,7 +3437,12 @@ const RT = (() => {
               const trm = mul([g.fs*g.th, 0, 0, g.fs, 0, g.rise], mul(tm, g.ctm));
               const p0 = app(trm, 0, 0), p1 = app(trm, w0 || 0.3, 0), mx = (p0[0] + p1[0])/2, my = (p0[1] + p1[1])/2;
               let del = false;
-              if (g.fs){ for (let z = 0; z < zones.length; z++) if (zones[z].hit(mx, my)){ del = true; if (code !== 32){ const vis = !(g.tr === 3 || g.tr === 7); stats[z][vis ? 'vis' : 'inv']++; if (vis && !stats[z].fill && g.tr !== 1 && g.tr !== 5) stats[z].fill = (g.fcs ? g.fcs + ' ' : '') + g.fill; } break; } }
+              if (g.fs){ for (let z = 0; z < zones.length; z++) if (zones[z].hit(mx, my)){ del = true;
+                /* réécriture « comme Adobe » : le nouveau texte prend la place de l'ancien, dans la même police, au même endroit */
+                const Z = zones[z];
+                if (Z.ip != null && !Z.ipDone){ Z.ipDone = true; const ins = encodeIn(f, Z.ip, Z.ipChars, g);
+                  if (ins){ let tot = 0; for (const it of ins){ items.push(it); tot += it.tx; } items.push({ n: tot*1000/(g.fs*g.th) }); stats[z].inplace = true; } }
+                if (code !== 32){ const vis = !(g.tr === 3 || g.tr === 7); stats[z][vis ? 'vis' : 'inv']++; if (vis && !stats[z].fill && g.tr !== 1 && g.tr !== 5) stats[z].fill = (g.fcs ? g.fcs + ' ' : '') + g.fill; } break; } }
               if (del) any = true;
               items.push({ bytes: by.subarray(k, k + nb), tx, del });
               tm = mul([1,0,0,1,tx,0], tm);
@@ -3398,6 +3462,20 @@ const RT = (() => {
     const ref = ctx.register(ctx.flateStream(nbuf));
     cp.node.set(PDFName.of('Contents'), ctx.obj([ref]));
     return stats;
+  }
+  /* code chaque caractère du nouveau texte dans la police d'origine ; null si un seul caractère manque (→ méthode précédente) */
+  function encodeIn(f, txt, chars, g){
+    if (!f || !f.r || !f.r.rev || g.tr === 3 || g.tr === 7 || !g.fs) return null;
+    const out = [];
+    for (const ch of txt){
+      const code = f.r.rev.get(ch); if (!code || code.length !== f.bytes) return null;
+      const c = f.bytes === 2 ? code[0]*256 + code[1] : code[0], w0 = f.w(c);
+      if (ch !== ' ' && !(w0 > 0)) return null;
+      /* police réduite aux caractères utilisés (« ABCDEF+… ») sans table ToUnicode : seuls les caractères déjà présents sont sûrs */
+      if (f.subset && !f.r.tu && ch !== ' ' && !chars.has(ch)) return null;
+      out.push({ bytes: code, tx: (w0*g.fs + g.tc + (f.bytes === 1 && c === 32 ? g.tw : 0)) * g.th, del:false });
+    }
+    return out;
   }
   const fmt = v => { const s = (+v).toFixed(3).replace(/\.?0+$/, ''); return s === '-0' ? '0' : s; };
   const hexOf = u8 => '<' + Array.from(u8, x => x.toString(16).padStart(2, '0')).join('') + '>';
@@ -3568,7 +3646,7 @@ const RT = (() => {
     return true;
   }
   /* zone d'origine d'une ligne modifiée, testée dans l'espace utilisateur PDF */
-  function zoneOf(p, a){
+  function zoneOf(p, a, ip){
     const { dw, dh } = dims(p), W = p.w, H = p.h, r = rotOf(p), co = Math.cos(a.ang), si = Math.sin(a.ang), fs = a.fs;
     const toDisp = (x, y) => {
       const X = (x - p.ox)/W, Y = (y - p.oy)/H; let u, v;
@@ -3576,7 +3654,7 @@ const RT = (() => {
       return [u*dw, v*dh];
     };
     const u1 = a.para ? a.colW : (a.ow || 0), v1 = a.para ? ((a.nr0 || 1) - 1)*(a.lh || 0) : 0;
-    return { hit(x, y){
+    return { ip: ip == null ? null : ip, ipChars: new Set(String(a.orig || '')), hit(x, y){
       const [X, Y] = toDisp(x, y), dx = X - a.x, dy = Y - a.y, u = dx*co + dy*si, v = -dx*si + dy*co;
       return u > -fs*0.08 && u < u1 + fs*0.08 && v > -fs*0.5 && v < v1 + fs*0.3;
     } };
@@ -3594,19 +3672,30 @@ const RT = (() => {
 /* ===== Modification « comme Adobe » : à l'écran, la page est redessinée SANS l'ancien texte des lignes modifiées
    (même retrait que l'export, RT.strip), au lieu d'un cache posé par-dessus. Calculé en arrière-plan après chaque
    modification ; tant que ce n'est pas prêt (ou si le texte d'origine est une image), le cache sert de secours. ===== */
+/* Réécriture dans le fichier (comme Acrobat) : une ligne modifiée sans changement de mise en forme est réécrite
+   dans son propre flux de texte, avec sa police, sa taille, sa couleur et sa position d'origine */
+function ipText(a){
+  if (!a || a.t !== 'tedit' || a.para || a === S.editing || a.fs0 == null) return null;
+  if (a.ox || a.oy || a.u || a.st || a._userFont || a.fs !== a.fs0 || a.c !== a.c0 || a.b !== a.b0 || a.i !== a.i0) return null;
+  const t = String(a.txt ?? ''); if (!t.trim() || /[\r\n]/.test(t)) return null;
+  return t;
+}
 const STRIPC = new Map(), STRIPSRC = new Map();
 const STRIPT = new Map();
 function stripKey(p){
   const teds = A(p).filter(a => a.t === 'tedit' && a.orig != null);
   if (!teds.length) return null;
-  return { teds, key: p.d + '|' + p.i + '|' + teds.map(a => [a.x, a.y, a.ang, a.fs, a.ow, a.para ? a.colW : 0, a.nr0 || 0, a.lh || 0].map(v => Math.round((+v || 0)*100)).join(',')).join(';') };
+  return { teds, key: p.d + '|' + p.i + '|' + teds.map(a => [a.x, a.y, a.ang, a.fs, a.ow, a.para ? a.colW : 0, a.nr0 || 0, a.lh || 0].map(v => Math.round((+v || 0)*100)).join(',') + '|' + (ipText(a) ?? '\u0000')).join(';') };
 }
 function strippedFor(p){
   const k = stripKey(p); if (!k) return null;
   const c = STRIPC.get(p.id);
-  if (c && c.key === k.key) return c.res || null;
+  if (c && c.key === k.key) return c.res || c.prev || null;
+  /* pendant le recalcul, l'ancienne page sans texte reste affichée (pas de clignotement du cache) */
+  const okPrev = r => r && [...r.inp].every(a => ipText(a) === r.inpTxt.get(a)) ? r : null;
+  const prev = c ? okPrev(c.res || c.prev || null) : null;
   if (!c || c.key !== k.key){
-    const ent = { key:k.key, res:null };
+    const ent = { key:k.key, res:null, prev };
     STRIPC.set(p.id, ent);
     /* PYR-007 : un minuteur par page (modifier deux pages vite ne fait plus sauter le recalcul de la première) */
     clearTimeout(STRIPT.get(p.id));
@@ -3617,22 +3706,22 @@ function strippedFor(p){
         if (!src){ src = PDFLib.PDFDocument.load(S.docs[p.d].bytes, { ignoreEncryption:false }); STRIPSRC.set(p.d, src); }
         const doc = await src, out = await PDFLib.PDFDocument.create();
         const [cp] = await out.copyPages(doc, [p.i]); out.addPage(cp);
-        const stats = RT.strip(out, cp, k.teds.map(a => RT.zoneOf(p, a)));
-        const ok = new Set();
+        const stats = RT.strip(out, cp, k.teds.map(a => RT.zoneOf(p, a, ipText(a))));
+        const ok = new Set(), inp = new Set();
         k.teds.forEach((a, i) => { const st = stats && stats[i], need = [...String(a.orig || '')].filter(ch => !/\s/.test(ch)).length;
-          if (st && st.vis >= Math.max(1, need*0.6)) ok.add(a); });
+          if (st && st.vis >= Math.max(1, need*0.6)) ok.add(a); if (st && st.inplace) inp.add(a); });
         if (!ok.size || STRIPC.get(p.id) !== ent) return;
         const bytes = await out.save({ useObjectStreams:false });
         const pdf = await pdfjsLib.getDocument({ data: bytes, isEvalSupported:false, fontExtraProperties:true }).promise;
         const pg = await pdf.getPage(1);
         if (STRIPC.get(p.id) !== ent){ pdf.destroy(); return; }
-        ent.res = { pg, pdf, ok };
+        ent.res = { pg, pdf, ok, inp, inpTxt: new Map([...inp].map(a => [a, ipText(a)])) };
         if (MODE === 'read'){ const rp = RP.find(r => r.p === p); if (rp) renderRP(rp); }
         else if (cur() === p) renderMain();
       } catch(e){ console.warn('aperçu sans l’ancien texte', e); }
     }, 250));
   }
-  return null;
+  return prev;
 }
 /* ================= Export ================= */
 let dl = null;
@@ -3709,7 +3798,7 @@ async function exportPdf(indices, filename, dsig, opts = {}){
     const out = await PDFDocument.create();
     if (window.fontkit) out.registerFontkit(window.fontkit);
     const srcs = new Map(), fields = new Set(), fontCache = new Map();
-    let dr = null, encWarn = false, flat = 0, masked = 0;
+    let dr = null, encWarn = false, flat = 0, masked = 0, rewritten = 0;
     for (const idx of indices){
       const p = S.pages[idx], list = annList(p);
       let src = srcs.get(p.d);
@@ -3725,11 +3814,12 @@ async function exportPdf(indices, filename, dsig, opts = {}){
       if (opts.safeMask !== false && list.some(a => a.t === 'wo' && !a.oimg)){ await flattenPage(out, p); flat++; masked++; continue; }
       const [cp] = await out.copyPages(src, [p.i]); out.addPage(cp);
       /* vraie modification : l'ancien texte des lignes modifiées (et sous les caches « Masquer ») est retiré du fichier */
-      const teds = list.filter(a => a.t === 'tedit'), wos = list.filter(a => a.t === 'wo'), needCover = new Set(), vec = new Set();
+      const teds = list.filter(a => a.t === 'tedit'), wos = list.filter(a => a.t === 'wo'), needCover = new Set(), vec = new Set(), inPlace = new Set();
       if (teds.length || wos.length){
         let stats = null;
-        try { stats = RT.strip(out, cp, [...teds.map(a => RT.zoneOf(p, a)), ...wos.map(a => RT.zoneOfRect(p, a))]); } catch(e){ console.warn('retrait du texte', e); }
+        try { stats = RT.strip(out, cp, [...teds.map(a => RT.zoneOf(p, a, ipText(a))), ...wos.map(a => RT.zoneOfRect(p, a))]); } catch(e){ console.warn('retrait du texte', e); }
         teds.forEach((a, k) => {
+          if (stats && stats[k] && stats[k].inplace && stats[k].vis >= 1){ inPlace.add(a); rewritten++; return; }
           const st = stats && stats[k], need = [...String(a.orig || '')].filter(ch => !/\s/.test(ch)).length;
           if (!st || st.vis < Math.max(1, need*0.6)) needCover.add(a);
           if (st && st.fill) RT.fill.set(a, st.fill);
@@ -3754,6 +3844,7 @@ async function exportPdf(indices, filename, dsig, opts = {}){
         const ctx = c.getContext('2d'); let used = false;
         for (let j=0;j<list.length;j++){
           const a = list[j];
+          if (inPlace.has(a)) continue;   // déjà réécrite dans le flux de la page
           await prepAnnot(a);
           let rasterCover = false;
           if (a.t === 'tedit' && !needCover.has(a)){ vec.add(a); continue; }
@@ -4090,7 +4181,7 @@ async function renderRP(rp){
     rp.el.querySelector('.rc').replaceWith(c);
     const ra = rp.el.querySelector('.ra'); ra.width = c.width; ra.height = c.height;
     const k = c.width / dw, ctx = ra.getContext('2d');
-    for (const a of A(p)) drawAnnot(ctx, a, k, !!(sp && sp.ok.has(a)));
+    for (const a of A(p)) if (!(sp && sp.inp && sp.inp.has(a))) drawAnnot(ctx, a, k, !!(sp && sp.ok.has(a)));
     const tl = rp.el.querySelector('.textLayer'); tl.innerHTML = '';
     tl.style.setProperty('--scale-factor', sc);
     const tc = await pg.getTextContent(); if (gen !== rp.gen) return;
@@ -4193,7 +4284,7 @@ async function pageImage(p, K, noAnn){
   await pg.render({ canvasContext:ctx, viewport:vp }).promise;
   for (const a of annList(p)){
     if (noAnn && !(a.t === 'tedit' || a.t === 'wo' || (a.t === 'img' && a.oimg))) continue; // « document seul » : on garde les modifications du texte, pas les annotations
-    await prepAnnot(a); drawAnnot(ctx, a, K, !!(sp && sp.ok.has(a)));
+    if (sp && sp.inp && sp.inp.has(a)) continue; await prepAnnot(a); drawAnnot(ctx, a, K, !!(sp && sp.ok.has(a)));
   }
   return c;
 }
