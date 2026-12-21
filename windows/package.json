@@ -229,7 +229,14 @@
         "NSBonjourServices": [
           "_uscan._tcp",
           "_uscans._tcp"
-        ]
+        ],
+        "NSCameraUsageDescription": "Pyramid PDF n'utilise pas la caméra.",
+        "NSMicrophoneUsageDescription": "Pyramid PDF n'utilise pas le micro.",
+        "NSBluetoothAlwaysUsageDescription": "Pyramid PDF n'utilise pas le Bluetooth.",
+        "NSBluetoothPeripheralUsageDescription": "Pyramid PDF n'utilise pas le Bluetooth.",
+        "NSLocationUsageDescription": "Pyramid PDF n'utilise pas la localisation.",
+        "NSLocationWhenInUseUsageDescription": "Pyramid PDF n'utilise pas la localisation.",
+        "NSAppleEventsUsageDescription": "Pyramid PDF n'envoie pas de commandes aux autres applications."
       }
     }
   },

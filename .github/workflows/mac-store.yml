@@ -60,11 +60,22 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -d --entitlements :- "$APP" | head -40
           pkgutil --check-signature dist/mas-universal/*.pkg
+          # Contrôles Mac App Store (refus « Invalid Binary » du 07/12/2026) : identifiant d'appli + équipe dans la signature,
+          # profil intégré, bac à sable sur chaque exécutable
+          codesign -d --entitlements :- "$APP" 2>/dev/null | grep -q "QF99DC6M7L.fr.pyramid.pdf" || { echo "❌ com.apple.application-identifier absent"; exit 1; }
+          codesign -d --entitlements :- "$APP" 2>/dev/null | grep -q "com.apple.developer.team-identifier" || { echo "❌ team-identifier absent"; exit 1; }
+          test -f "$APP/Contents/embedded.provisionprofile" || { echo "❌ profil absent"; exit 1; }
+          BAD=0
+          while IFS= read -r f; do
+            if file "$f" | grep -q Mach-O && ! codesign -d --entitlements :- "$f" 2>/dev/null | grep -q app-sandbox; then echo "❌ sans bac à sable : $f"; BAD=1; fi
+          done < <(find "$APP" -type f \( -path "*/Contents/MacOS/*" -o -path "*/Helpers/*" \))
+          [ "$BAD" = 0 ] || exit 1
+          echo "✅ signature Mac App Store conforme"
       - name: Envoi sur App Store Connect
         if: steps.ok.outputs.ok == '1'
         run: |
           PKG=$(ls dist/mas-universal/*.pkg | head -1)
-          xcrun altool --validate-app -f "$PKG" -t macos --apiKey $ASC_KEY_ID --apiIssuer $ASC_ISSUER_ID || true
+          xcrun altool --validate-app -f "$PKG" -t macos --apiKey $ASC_KEY_ID --apiIssuer $ASC_ISSUER_ID
           xcrun altool --upload-app -f "$PKG" -t macos --apiKey $ASC_KEY_ID --apiIssuer $ASC_ISSUER_ID
           echo "✅ Pyramid PDF $(node -p "require('./package.json').version") ($((100 + ${{ github.run_number }}))) pour Mac envoyée sur App Store Connect"
       - name: Nettoyage (profil supprimé, certificats révoqués)
